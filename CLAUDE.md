@@ -49,6 +49,7 @@ docker compose logs -f worker
 | `app/translator/jobs.py` | Hàng đợi SQL bền vững, lease singleton, hạn mức token ngày |
 | `app/translator/dispatcher.py` | Thực thi từng cửa sổ công việc dưới lease |
 | `app/translator/deepseek.py` | Client DeepSeek, chia chunk, kiểm chất lượng output |
+| `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
 
 ## Ràng buộc bất biến

@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -57,3 +57,12 @@ class CommentCreate(InputModel):
     user_avatar: Literal["🧙‍♂️", "⚔️", "🐉", "🌸", "🔥", "📜", "⚡"] = "🧙‍♂️"
     content: str = Field(min_length=1, max_length=5000)
     chapter_index: int | None = Field(default=None, ge=1)
+
+
+class ProposalImportRequest(InputModel):
+    # Rows are validated one by one (a bad row is reported, not fatal), so only the envelope is strict here.
+    rows: list[Any] = Field(max_length=100)
+
+
+class ProposalReviewRequest(InputModel):
+    note: str | None = Field(default=None, max_length=255)

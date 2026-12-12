@@ -115,6 +115,30 @@ class NovelCard(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class NovelProposal(Base):
+    """A novel suggested by an outside tool (the radar) that nobody has approved yet.
+
+    Holds only what the radar claims: a source URL and a few descriptive strings.
+    A row never starts a crawl or a translation by itself; an admin approves it,
+    imports the catalog, and translation stays a separate manual decision."""
+    __tablename__ = "novel_proposals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    source_url = Column(String(500), nullable=False, unique=True)
+    source_name = Column(String(100), nullable=True)
+    title_zh = Column(String(255), nullable=False)
+    title_vi = Column(String(255), nullable=True)
+    author = Column(String(255), nullable=True)
+    blurb = Column(Text, nullable=True)
+    evidence = Column(Text, nullable=True)      # JSON text: video URL, match score, genre... shown to the reviewer
+    origin = Column(String(40), default="radar")
+    status = Column(String(20), default="proposed", index=True)   # proposed, approved, rejected, imported, duplicate
+    novel_id = Column(Integer, ForeignKey("novels.id", ondelete="SET NULL"), nullable=True)
+    note = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    reviewed_at = Column(DateTime, nullable=True)
+
+
 class SystemSetting(Base):
     __tablename__ = "system_settings"
 
