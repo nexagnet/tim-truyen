@@ -19,7 +19,7 @@ Jev tính 0,042 USD / 1 triệu token vào, token ra miễn phí. Thẻ khoảng
 | 149 truyện (hiện tại) | ~20 nghìn | ~0,0008 USD |
 | 1.000 truyện | ~130 nghìn, 5 câu hỏi + 1 vòng chung kết | ~0,006 USD |
 
-Cùng câu hỏi trong cùng một ngày được lấy từ bộ nhớ đệm, không tốn thêm. Lập thẻ cho 149 truyện khoảng 0,05 USD, một lần.
+Cùng câu hỏi trong cùng một ngày được lấy từ bộ nhớ đệm, không tốn thêm. Lập thẻ cho 149 truyện khoảng 0,07 USD (giá peak bảo thủ trong cấu hình), một lần.
 
 ## Chống đốt tiền
 
