@@ -213,7 +213,7 @@ async def test_page_lists_matches_in_rank_order(client, db, jev_override):
     assert body.index("Sách 3") < body.index("Sách 0")
     response = await client.get("/tim-theo-y-tuong", params={"q": "nhớ mang máng"})
     assert response.headers["x-robots-tag"].startswith("noindex")
-    assert f"/novel/{ids[3]}" in body
+    assert f"/truyen/sach-3-{ids[3]}" in body
 
 
 async def test_page_escapes_what_the_reader_typed(client, db, jev_override):
