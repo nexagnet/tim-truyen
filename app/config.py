@@ -28,6 +28,16 @@ REQUEST_TIMEOUT = integer("REQUEST_TIMEOUT", 90, 5, 600)
 TRANSLATION_DAILY_TOKEN_LIMIT = integer("TRANSLATION_DAILY_TOKEN_LIMIT", 100_000, 0)
 DEEPSEEK_INPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_INPUT_USD_PER_MILLION", "0.44"))
 DEEPSEEK_OUTPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_OUTPUT_USD_PER_MILLION", "1.32"))
+# Idea search ("I only remember the plot"). Jev (TypeSafe) ranks cards that
+# DeepSeek wrote once at ingest; with no key the feature stays off.
+JEV_API_KEY = os.getenv("JEV_API_KEY", "")
+JEV_BASE_URL = os.getenv("JEV_BASE_URL", "https://api.typesafe.ai")
+JEV_MODEL = os.getenv("JEV_MODEL", "jev-1.14.0")  # pinned: the aliases move
+JEV_TIMEOUT = integer("JEV_TIMEOUT", 30, 3, 120)
+JEV_INPUT_USD_PER_MILLION = float(os.getenv("JEV_INPUT_USD_PER_MILLION", "0.042"))
+# One Jev `choice` question accepts 1..255 options; keep room for the "none" option.
+IDEA_SEARCH_MAX_OPTIONS = integer("IDEA_SEARCH_MAX_OPTIONS", 200, 10, 250)
+IDEA_SEARCH_DAILY_LIMIT = integer("IDEA_SEARCH_DAILY_LIMIT", 2000, 0)
 MAX_EXPORT_CHAPTERS = integer("MAX_EXPORT_CHAPTERS", 500, 1, 2000)
 EXPORT_TTL_HOURS = integer("EXPORT_TTL_HOURS", 24, 1, 168)
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "")

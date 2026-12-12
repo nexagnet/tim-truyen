@@ -14,6 +14,8 @@ from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
 from app import catalog
+from app.search import semantic
+from app.search.jev import JevClient, JevError
 from app.schemas import (CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
@@ -347,7 +349,8 @@ async def genre_counts(db):
 
 
 def library_context(**extra):
-    return {"genres": catalog.GENRES, "status_labels": catalog.STATUS_LABELS, **extra}
+    return {"genres": catalog.GENRES, "status_labels": catalog.STATUS_LABELS,
+            "idea_search_enabled": bool(config.JEV_API_KEY), **extra}
 
 
 @router.get("/bang-xep-hang", response_class=HTMLResponse)
@@ -375,6 +378,54 @@ async def search_view(request: Request, q: str = Query("", max_length=100),
         novels, total = await paginate(db, query, page)
     return templates.TemplateResponse(request=request, name="search.html", context=library_context(
         novels=novels, total=total, page=page, page_size=PAGE_SIZE, term=term))
+
+
+def get_jev():
+    return JevClient()
+
+
+IDEA_MESSAGES = {
+    "disabled": "Tính năng tìm theo ý tưởng chưa được bật.",
+    "empty_index": "Thư viện chưa được lập chỉ mục cho tìm theo ý tưởng.",
+    "rate": "Bạn tìm hơi nhanh, vui lòng chờ một lát rồi thử lại.",
+    "budget": "Hôm nay lượt tìm theo ý tưởng đã hết, mai thử lại nhé. Tìm theo tên vẫn dùng được.",
+    "failed": "Dịch vụ AI đang bận, vui lòng thử lại sau ít phút.",
+}
+
+
+@router.get("/tim-theo-y-tuong", response_class=HTMLResponse)
+async def idea_search_view(request: Request, q: str = Query("", max_length=300),
+                           db: AsyncSession = Depends(get_db), jev: JevClient = Depends(get_jev)):
+    """Find a novel from a vague memory of its plot.
+
+    Every uncached call costs money, so it is rate limited per visitor and
+    capped per day, and the page is kept out of search engines.
+    """
+    term = " ".join(q.split())
+    novels, outcome, problem = [], None, None
+    if term and not jev.api_key:
+        problem = "disabled"
+    elif term:
+        if not request.app.state.rate_limiter.allow(f"idea:{request.state.actor_key}", 6, 60):
+            problem = "rate"
+        else:
+            try:
+                outcome = await semantic.find_by_idea(db, jev, term)
+            except semantic.IdeaSearchUnavailable:
+                problem = "budget"
+            except JevError as exc:
+                logger.warning("Idea search failed (%s)", exc)
+                problem = "failed"
+            else:
+                if outcome.no_index:
+                    problem = "empty_index"
+                elif outcome.novel_ids:
+                    found = {n.id: n for n in (await db.scalars(
+                        select(Novel).where(Novel.id.in_(outcome.novel_ids)))).all()}
+                    novels = [found[i] for i in outcome.novel_ids if i in found]
+    return templates.TemplateResponse(request=request, name="idea_search.html", context=library_context(
+        term=term, novels=novels, outcome=outcome, problem=IDEA_MESSAGES.get(problem)),
+        headers={"X-Robots-Tag": "noindex, nofollow"})
 
 
 @router.get("/the-loai", response_class=HTMLResponse)

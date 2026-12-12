@@ -138,6 +138,7 @@ Migration chạy tự động lúc khởi động (`init_db`), portable trên c�
 | --- | --- | --- |
 | `DATABASE_URL` | cùng một Neon | cùng một Neon |
 | `APIKEY_DEEPSEEK` | có | không cần |
+| `JEV_API_KEY` | không cần | có (bật tìm theo ý tưởng) |
 | `RUN_EMBEDDED_WORKER` | `0` (đã có worker riêng) | **`0`** |
 | `CRAWLER_ALLOWED_HOSTS` | danh sách nguồn | danh sách nguồn |
 | `APP_ENV` | `development` cho localhost | `production` |

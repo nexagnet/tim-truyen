@@ -123,6 +123,10 @@ class DeepSeekTranslator:
                 # Unknown/failed responses retain reservations because they may be billed.
                 await asyncio.sleep(min(20, 2 ** attempt + random.uniform(0, 1)))
 
+    async def complete(self, messages, temperature=0.2):
+        """One bounded chat call for short jobs such as search cards."""
+        return await self._call_api(messages, temperature=temperature)
+
     async def translate_chapter(self, title_raw, content_raw, glossary_list=None,
                                 custom_system_prompt=None, checkpoint=None,
                                 before_request=None, on_usage=None):

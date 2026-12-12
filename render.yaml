@@ -13,6 +13,8 @@ services:
         sync: false
       - key: APIKEY_DEEPSEEK
         sync: false
+      - key: JEV_API_KEY
+        sync: false
       - key: DEEPSEEK_MODEL
         value: deepseek-v4-flash
       - key: ADMIN_USERNAME

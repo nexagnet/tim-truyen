@@ -101,6 +101,20 @@ class Comment(Base):
     novel = relationship("Novel", back_populates="comments")
 
 
+class NovelCard(Base):
+    """Short Vietnamese description of what a novel is about, written once at
+    ingest time by an operator-run script. Idea search reads these instead of
+    the raw (Chinese) synopsis, so the reader's wording and the card share a
+    language. Kept apart from ``novels`` so the hot table does not grow."""
+    __tablename__ = "novel_cards"
+
+    novel_id = Column(Integer, ForeignKey("novels.id", ondelete="CASCADE"), primary_key=True)
+    card = Column(Text, nullable=False)
+    source_hash = Column(String(64), nullable=False)
+    model = Column(String(60), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
 class SystemSetting(Base):
     __tablename__ = "system_settings"
 
