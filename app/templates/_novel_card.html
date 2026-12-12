@@ -18,7 +18,7 @@
     </div>
 
     <div class="flex-1 min-w-0 space-y-1.5">
-        <a href="/novel/{{ novel.id }}" class="font-black text-base text-slate-100 group-hover:text-emerald-400 transition-colors line-clamp-1 block font-heading" title="{{ novel.title_vi or novel.title }}">
+        <a href="{{ novel_url(novel) }}" class="font-black text-base text-slate-100 group-hover:text-emerald-400 transition-colors line-clamp-1 block font-heading" title="{{ novel.title_vi or novel.title }}">
             {{ novel.title_vi or novel.title }}
         </a>
         <p class="text-[11px] text-slate-400 font-mono line-clamp-1">Gốc: {{ novel.title }}</p>

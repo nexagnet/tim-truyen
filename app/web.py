@@ -49,5 +49,9 @@ def genre(slug):
     return genre_name(slug)
 
 
+from app.urls import chapter_path, novel_path  # noqa: E402
+
+templates.env.globals["novel_url"] = novel_path
+templates.env.globals["chapter_url"] = chapter_path
 templates.env.filters["grouped"] = grouped
 templates.env.filters["genre"] = genre

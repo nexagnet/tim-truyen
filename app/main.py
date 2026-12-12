@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Pages whose HTML is identical for every anonymous visitor, so a shared cache
 # (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
-PUBLIC_PAGE = re.compile(r"^/(?:novel/\d+(?:/chapter/\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
+PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
 NOINDEX_PREFIXES = ("/admin", "/api/", "/tim-kiem")
 
 

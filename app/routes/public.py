@@ -5,7 +5,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response, RedirectResponse
 from xml.sax.saxutils import escape as xml_escape
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, desc
@@ -21,7 +21,9 @@ from app.crawler.auto_updater import auto_updater
 from app.translator import translation_manager
 from app.translator.batch_manager import batch_manager
 from app.exporters import export_to_txt, export_to_epub
+from app.urls import chapter_path, novel_path, parse_novel_ref
 from app.web import templates
+from app.seo import book_jsonld, breadcrumb_jsonld, script_safe
 
 logger = logging.getLogger(__name__)
 
@@ -76,14 +78,15 @@ async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
 async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     rows = (await db.execute(
-        select(Novel.id, Novel.updated_at).where(Novel.translated_chapters > 0)
+        select(Novel.id, Novel.title, Novel.title_vi, Novel.updated_at).where(Novel.translated_chapters > 0)
         .order_by(Novel.id).limit(MAX_SITEMAP_URLS))).all()
-    return xml_document("urlset", [(f"{base}/novel/{row.id}", row.updated_at) for row in rows], "url")
+    return xml_document("urlset", [(base + novel_path(row), row.updated_at) for row in rows], "url")
 
 
 @router.get("/sitemap/novel/{novel_id}.xml", include_in_schema=False)
 async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
-    if await db.scalar(select(Novel.id).where(Novel.id == novel_id)) is None:
+    novel = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi).where(Novel.id == novel_id))).first()
+    if novel is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
     base = site_base(request)
     # Only chapters a reader can actually read: an untranslated chapter shows the
@@ -93,7 +96,7 @@ async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSessi
         .where(Chapter.novel_id == novel_id, Chapter.status == "completed", Chapter.content_vi.isnot(None))
         .order_by(Chapter.chapter_index).limit(MAX_SITEMAP_URLS))).all()
     return xml_document(
-        "urlset", [(f"{base}/novel/{novel_id}/chapter/{row.chapter_index}", row.translated_at) for row in rows], "url")
+        "urlset", [(base + chapter_path(novel, row.chapter_index), row.translated_at) for row in rows], "url")
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -125,13 +128,38 @@ async def index_view(request: Request, page: int = Query(1, ge=1, le=1000),
     )
 
 
-@router.get("/novel/{novel_id}", response_class=HTMLResponse)
-async def novel_detail_view(novel_id: int, request: Request, page: int = Query(1, ge=1, le=10000),
-                            db: AsyncSession = Depends(get_db)):
-    novel_res = await db.execute(select(Novel).where(Novel.id == novel_id))
-    novel = novel_res.scalar_one_or_none()
+def moved(path: str, request: Request) -> RedirectResponse:
+    """Permanent redirect that keeps the query string (?page=2)."""
+    query = request.url.query
+    return RedirectResponse(f"{path}?{query}" if query else path, status_code=301)
+
+
+@router.get("/novel/{novel_id}", include_in_schema=False)
+async def legacy_novel_url(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+    """The id-only address the site used before readable URLs."""
+    novel = await db.get(Novel, novel_id)
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    return moved(novel_path(novel), request)
+
+
+@router.get("/novel/{novel_id}/chapter/{chapter_index}", include_in_schema=False)
+async def legacy_chapter_url(novel_id: int, chapter_index: int, request: Request, db: AsyncSession = Depends(get_db)):
+    novel = await db.get(Novel, novel_id)
+    if not novel:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    return moved(chapter_path(novel, chapter_index), request)
+
+
+@router.get("/truyen/{ref}", response_class=HTMLResponse)
+async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=1, le=10000),
+                            db: AsyncSession = Depends(get_db)):
+    novel_id = parse_novel_ref(ref)
+    novel = await db.get(Novel, novel_id) if novel_id else None
+    if not novel:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if request.url.path != novel_path(novel):
+        return moved(novel_path(novel), request)
 
     # Paginated: a 7,000-chapter novel rendered the whole catalogue into one
     # page, which measured 6 MB of HTML before this.
@@ -165,16 +193,23 @@ async def novel_detail_view(novel_id: int, request: Request, page: int = Query(1
             "chapter_page": chapter_page,
             "chapter_pages": chapter_pages,
             "chapters_per_page": CHAPTERS_PER_PAGE,
+            "jsonld": [
+                script_safe(book_jsonld(novel, site_base(request))),
+                script_safe(breadcrumb_jsonld(
+                    site_base(request), [("Trang chủ", "/"), (novel.title_vi or novel.title, novel_path(novel))])),
+            ],
         }
     )
 
 
-@router.get("/novel/{novel_id}/chapter/{chapter_index}", response_class=HTMLResponse)
-async def chapter_reader_view(novel_id: int, chapter_index: int, request: Request, db: AsyncSession = Depends(get_db)):
-    novel_res = await db.execute(select(Novel).where(Novel.id == novel_id))
-    novel = novel_res.scalar_one_or_none()
+@router.get("/truyen/{ref}/chuong-{chapter_index}", response_class=HTMLResponse)
+async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db: AsyncSession = Depends(get_db)):
+    novel_id = parse_novel_ref(ref)
+    novel = await db.get(Novel, novel_id) if novel_id else None
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if request.url.path != chapter_path(novel, chapter_index):
+        return moved(chapter_path(novel, chapter_index), request)
 
     chap_res = await db.execute(
         select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index == chapter_index)
@@ -211,6 +246,9 @@ async def chapter_reader_view(novel_id: int, chapter_index: int, request: Reques
             "prev_chapter": prev_chapter,
             "next_chapter": next_chapter,
             "comments": comments,
+            "jsonld": [script_safe(breadcrumb_jsonld(site_base(request), [
+                ("Trang chủ", "/"), (novel.title_vi or novel.title, novel_path(novel)),
+                (chapter.chapter_title_vi or chapter.chapter_title_raw, chapter_path(novel, chapter_index))]))],
         }
     )
 
@@ -471,7 +509,7 @@ async def search_api(q: str = Query("", max_length=100), db: AsyncSession = Depe
         return {"results": []}
     rows = (await db.scalars(select(Novel).where(catalog.search_filter(term))
                              .order_by(desc(Novel.view_count), Novel.id).limit(8))).all()
-    return {"results": [{"id": n.id, "title": n.title_vi or n.title, "title_raw": n.title,
+    return {"results": [{"id": n.id, "url": novel_path(n), "title": n.title_vi or n.title, "title_raw": n.title,
                          "author": n.author, "cover_url": n.cover_url,
                          "genre": catalog.genre_name(n.category),
                          "total_chapters": n.total_chapters,

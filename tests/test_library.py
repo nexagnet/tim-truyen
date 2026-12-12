@@ -1,6 +1,8 @@
 """Reader-facing library: rankings, search and genre browsing."""
 import pytest
 
+from app.urls import chapter_path, novel_path
+
 from app.catalog import BY_SLUG
 from app.models import Novel
 
@@ -153,7 +155,7 @@ async def test_genre_index_counts_each_genre(client, db):
 
 async def test_a_repeat_visit_counts_once_per_day(client, db, sample_novel):
     for _ in range(3):
-        assert (await client.get(f"/novel/{sample_novel.id}")).status_code == 200
+        assert (await client.get(f"/truyen/truyen-thu-{sample_novel.id}")).status_code == 200
     await db.refresh(sample_novel)
     assert sample_novel.view_count == 1
 
@@ -178,7 +180,7 @@ async def big_novel(db, chapters=250):
 async def test_novel_page_sends_one_page_of_chapters_not_the_catalogue(client, db):
     """A 7,000-chapter novel rendered 6 MB of HTML before this."""
     novel = await big_novel(db)
-    body = (await client.get(f"/novel/{novel.id}")).text
+    body = (await client.get(novel_path(novel))).text
     assert "CH0001" in body and "CH0100" in body
     assert "CH0101" not in body
     # The header still reports the whole catalogue, not the page.
@@ -187,14 +189,14 @@ async def test_novel_page_sends_one_page_of_chapters_not_the_catalogue(client, d
 
 async def test_novel_page_two_continues_where_page_one_stopped(client, db):
     novel = await big_novel(db)
-    body = (await client.get(f"/novel/{novel.id}", params={"page": 2})).text
+    body = (await client.get(novel_path(novel), params={"page": 2})).text
     assert "CH0101" in body and "CH0200" in body
     assert "CH0100" not in body and "CH0201" not in body
 
 
 async def test_novel_page_beyond_the_end_clamps_to_the_last_page(client, db):
     novel = await big_novel(db)
-    body = (await client.get(f"/novel/{novel.id}", params={"page": 999})).text
+    body = (await client.get(novel_path(novel), params={"page": 999})).text
     assert "CH0201" in body and "CH0250" in body
 
 
@@ -218,7 +220,7 @@ async def test_reader_page_does_not_load_the_catalogue(client, db):
     """The drawer fetches its own list; loading it server-side read thousands
     of rows the template never used, on the most-visited page."""
     novel = await big_novel(db, chapters=250)
-    body = (await client.get(f"/novel/{novel.id}/chapter/1")).text
+    body = (await client.get(chapter_path(novel, 1))).text
     # The chapter being read is present; none of its neighbours are.
     assert "CH0001" in body
     for other in ("CH0002", "CH0100", "CH0250"):

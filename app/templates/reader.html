@@ -15,7 +15,7 @@
         <div class="breadcrumbs py-0">
             <ul>
                 <li><a href="/" class="gap-1 hover:text-emerald-400"><i data-lucide="home" class="w-3.5 h-3.5"></i> <span class="hidden xs:inline">Trang chủ</span></a></li>
-                <li><a href="/novel/{{ novel.id }}" class="line-clamp-1 max-w-[160px] sm:max-w-[240px] hover:text-emerald-400 font-medium">{{ novel.title_vi or novel.title }}</a></li>
+                <li><a href="{{ novel_url(novel) }}" class="line-clamp-1 max-w-[160px] sm:max-w-[240px] hover:text-emerald-400 font-medium">{{ novel.title_vi or novel.title }}</a></li>
                 <li class="font-black text-emerald-400 font-mono">Chương {{ chapter.chapter_index }}</li>
             </ul>
         </div>
@@ -39,7 +39,7 @@
             <!-- Navigation Buttons & TOC Quick Open -->
             <div class="flex items-center gap-1">
                 {% if prev_chapter %}
-                <a href="/novel/{{ novel.id }}/chapter/{{ prev_chapter.chapter_index }}" class="btn btn-xs sm:btn-sm btn-ghost text-slate-300 hover:text-white gap-1 rounded-xl" title="Chương trước (Phím: ←)">
+                <a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" class="btn btn-xs sm:btn-sm btn-ghost text-slate-300 hover:text-white gap-1 rounded-xl" title="Chương trước (Phím: ←)">
                     <i data-lucide="chevron-left" class="w-4 h-4"></i> <span class="hidden sm:inline">Trước</span>
                 </a>
                 {% else %}
@@ -55,7 +55,7 @@
                 </button>
 
                 {% if next_chapter %}
-                <a href="/novel/{{ novel.id }}/chapter/{{ next_chapter.chapter_index }}" class="btn btn-xs sm:btn-sm btn-ghost text-slate-300 hover:text-white gap-1 rounded-xl" title="Chương sau (Phím: →)">
+                <a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" class="btn btn-xs sm:btn-sm btn-ghost text-slate-300 hover:text-white gap-1 rounded-xl" title="Chương sau (Phím: →)">
                     <span class="hidden sm:inline">Sau</span> <i data-lucide="chevron-right" class="w-4 h-4"></i>
                 </a>
                 {% else %}
@@ -165,7 +165,7 @@
             </h1>
             
             <p class="text-xs opacity-60 font-mono reader-text">
-                Tác phẩm: <a href="/novel/{{ novel.id }}" class="hover:underline font-bold text-emerald-400">{{ novel.title_vi or novel.title }}</a> • Chương {{ chapter.chapter_index }} / {{ novel.total_chapters }}
+                Tác phẩm: <a href="{{ novel_url(novel) }}" class="hover:underline font-bold text-emerald-400">{{ novel.title_vi or novel.title }}</a> • Chương {{ chapter.chapter_index }} / {{ novel.total_chapters }}
             </p>
         </div>
 
@@ -296,7 +296,7 @@
             <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
                     {% if prev_chapter %}
-                    <a href="/novel/{{ novel.id }}/chapter/{{ prev_chapter.chapter_index }}" class="btn btn-outline border-slate-700 text-slate-300 hover:bg-slate-800 btn-sm rounded-2xl gap-1">
+                    <a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" class="btn btn-outline border-slate-700 text-slate-300 hover:bg-slate-800 btn-sm rounded-2xl gap-1">
                         <i data-lucide="chevron-left" class="w-4 h-4"></i> Chương Trước
                     </a>
                     {% else %}
@@ -311,7 +311,7 @@
                     </button>
 
                     {% if next_chapter %}
-                    <a href="/novel/{{ novel.id }}/chapter/{{ next_chapter.chapter_index }}" class="btn btn-primary btn-sm rounded-2xl gap-1 font-bold shadow-lg shadow-emerald-500/20 hover:scale-105 transition-all">
+                    <a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" class="btn btn-primary btn-sm rounded-2xl gap-1 font-bold shadow-lg shadow-emerald-500/20 hover:scale-105 transition-all">
                         Chương Sau <i data-lucide="chevron-right" class="w-4 h-4"></i>
                     </a>
                     {% else %}
@@ -444,6 +444,7 @@
 {% block scripts %}
 <script>
     const NOVEL_ID = {{ novel.id }};
+    const NOVEL_URL = {{ novel_url(novel)|tojson }};
     const CURRENT_CHAP_INDEX = {{ chapter.chapter_index }};
     let chaptersCache = null;
     let isDrawerLoading = false;
@@ -725,7 +726,7 @@
         chapters.forEach(ch => {
             const isCurrent = ch.index === CURRENT_CHAP_INDEX;
             const a = document.createElement('a');
-            a.href = `/novel/${NOVEL_ID}/chapter/${ch.index}`;
+            a.href = `${NOVEL_URL}/chuong-${Number(ch.index)}`;
             a.id = `drawer_chap_${ch.index}`;
             a.setAttribute('data-index', ch.index);
             a.setAttribute('data-title', ((ch.title_vi || ch.title_raw || ch.title || '') + '').toLowerCase());
@@ -982,12 +983,12 @@
         // Arrow Prev / Next
         {% if prev_chapter %}
         if (e.key === 'ArrowLeft') {
-            window.location.href = "/novel/{{ novel.id }}/chapter/{{ prev_chapter.chapter_index }}";
+            window.location.href = "{{ chapter_url(novel, prev_chapter.chapter_index) }}";
         }
         {% endif %}
         {% if next_chapter %}
         if (e.key === 'ArrowRight') {
-            window.location.href = "/novel/{{ novel.id }}/chapter/{{ next_chapter.chapter_index }}";
+            window.location.href = "{{ chapter_url(novel, next_chapter.chapter_index) }}";
         }
         {% endif %}
     });

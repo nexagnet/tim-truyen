@@ -7,6 +7,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "app" / "templates"
 ENV = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
+# URL helpers are registered on the app's environment; pages cannot render without them.
+from app.urls import chapter_path, novel_path  # noqa: E402
+ENV.globals.update(novel_url=novel_path, chapter_url=chapter_path)
 
 
 def test_public_nav_does_not_show_admin_link():
