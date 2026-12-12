@@ -40,6 +40,11 @@ IDEA_SEARCH_MAX_OPTIONS = integer("IDEA_SEARCH_MAX_OPTIONS", 200, 10, 250)
 IDEA_SEARCH_DAILY_LIMIT = integer("IDEA_SEARCH_DAILY_LIMIT", 2000, 0)
 # The Chinese original is copied from the source site. It stays out of the public
 # pages and downloads unless the operator opts in (e.g. for a private deployment).
+# Optional integrations; each is off until its variable is set.
+TURNSTILE_SITEKEY = os.getenv("TURNSTILE_SITEKEY", "").strip()
+TURNSTILE_SECRET = os.getenv("TURNSTILE_SECRET", "").strip()
+# "off", "report-only" (log violations, block nothing) or "enforce" (see docs/SECURITY_HEADERS.md).
+CSP_MODE = os.getenv("CSP_MODE", "off").strip().lower()
 SHOW_RAW_TEXT = os.getenv("SHOW_RAW_TEXT", "0").strip().lower() in ("1", "true", "yes")
 MAX_EXPORT_CHAPTERS = integer("MAX_EXPORT_CHAPTERS", 500, 1, 2000)
 EXPORT_TTL_HOURS = integer("EXPORT_TTL_HOURS", 24, 1, 168)

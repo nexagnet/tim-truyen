@@ -1,4 +1,5 @@
 import logging
+import secrets
 import re
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
+from app import auth as auth_module
 from app import config
 from app.body_limit import BodyLimitMiddleware
 from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
@@ -39,9 +41,28 @@ def apply_edge_cache(request: Request, response) -> None:
             f"public, max-age=0, s-maxage={config.PUBLIC_CACHE_SECONDS}, stale-while-revalidate=86400")
 
 
+BASE_CSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+# Every script origin the pages load: the site itself, Turnstile, and Cloudflare Web Analytics.
+SCRIPT_SOURCES = "'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com"
+
+
+def csp_headers(nonce: str) -> dict:
+    """The CSP header(s) for one response, according to CSP_MODE (off, report-only, enforce)."""
+    script = f"script-src {SCRIPT_SOURCES} 'nonce-{nonce}'; frame-src https://challenges.cloudflare.com"
+    if config.CSP_MODE == "enforce":
+        return {"Content-Security-Policy": f"{BASE_CSP}; {script}"}
+    headers = {"Content-Security-Policy": BASE_CSP}
+    if config.CSP_MODE == "report-only":
+        headers["Content-Security-Policy-Report-Only"] = f"{script}; report-uri /api/csp-report"
+    return headers
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config.validate_production()
+    if config.ADMIN_USERNAME and not auth_module.is_password_hash(config.ADMIN_PASSWORD_HASH):
+        logger.warning("ADMIN_PASSWORD_HASH is not a PBKDF2 hash: admin login is disabled until it is replaced "
+                       "(generate one with: python -m app.auth hash-password)")
     await init_db()
     embedded = None
     if config.RUN_EMBEDDED_WORKER:
@@ -66,10 +87,12 @@ app.include_router(admin.router)
 
 @app.middleware("http")
 async def security_boundary(request: Request, call_next):
+    request.state.csp_nonce = secrets.token_urlsafe(16)
     request.state.admin_session = await get_session(request)
     request.state.user_session, request.state.current_user = await get_user_session(request)
     path = request.url.path
-    request.state.actor_key = keyed_hash(client_ip(request))
+    request.state.actor_ip = client_ip(request)
+    request.state.actor_key = keyed_hash(request.state.actor_ip)
     if path.startswith("/admin") and path not in {"/admin/login", "/admin/logout"} and not request.state.admin_session:
         return RedirectResponse("/admin/login", status_code=303)
     limit = 5 if path == "/admin/login" and request.method == "POST" else 300
@@ -93,7 +116,7 @@ async def security_boundary(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Content-Security-Policy"] = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+    response.headers.update(csp_headers(request.state.csp_nonce))
     if config.APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if path.startswith(NOINDEX_PREFIXES):

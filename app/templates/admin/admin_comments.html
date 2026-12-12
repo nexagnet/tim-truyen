@@ -22,7 +22,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
     // Bình luận là dữ liệu không tin cậy: chỉ dùng textContent.
     const STATES = [['visible', 'Đang hiện'], ['hidden', 'Đã ẩn'], ['all', 'Tất cả']];

@@ -261,7 +261,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     let eventSource = null;
 
     function setupSSE() {

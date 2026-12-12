@@ -361,6 +361,7 @@
             </div>
 
             <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label>Website <input type="text" id="chapCommentWebsite" name="website" tabindex="-1" autocomplete="off" /></label></div>
+            {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
             <textarea id="chapCommentContent" required placeholder="Cảm nghĩ của đạo hữu về tình tiết chương này..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-800 border-slate-700 text-slate-200 w-full min-h-[75px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
 
             <div class="modal-action border-t border-slate-800 pt-3">
@@ -447,7 +448,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     const NOVEL_ID = {{ novel.id }};
     const NOVEL_URL = {{ novel_url(novel)|tojson }};
     const CURRENT_CHAP_INDEX = {{ chapter.chapter_index }};
@@ -1031,7 +1032,7 @@
             const res = await fetch('/api/novels/{{ novel.id }}/comments', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX, website: document.getElementById('chapCommentWebsite').value })
+                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX, website: document.getElementById('chapCommentWebsite').value, turnstile_token: document.querySelector('#postChapCommentForm [name="cf-turnstile-response"]')?.value || '' })
             });
             if (res.ok) {
                 showToast('Đã gửi bình luận!', 'success');

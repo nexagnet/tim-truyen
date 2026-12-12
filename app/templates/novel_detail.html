@@ -167,6 +167,7 @@
                         </div>
                     </div>
 
+                    {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
                     <div class="flex gap-2">
                         <textarea id="commentContent" required placeholder="Chia sẻ cảm nghĩ về bộ truyện với các đồng đạo..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-900 border-slate-700 text-slate-200 flex-1 min-h-[65px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
                         <button type="submit" id="btnSubmitComment" class="btn btn-primary btn-sm rounded-2xl font-bold h-auto shadow-md shadow-emerald-500/20 px-5">Gửi</button>
@@ -356,7 +357,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     let isSortAscending = true;
 
     function toggleChapterSort() {
@@ -467,7 +468,7 @@
             const res = await fetch('/api/novels/{{ novel.id }}/comments', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: userName, user_avatar: avatar, content: content, website: document.getElementById('commentWebsite').value })
+                body: JSON.stringify({ user_name: userName, user_avatar: avatar, content: content, website: document.getElementById('commentWebsite').value, turnstile_token: document.querySelector('#postCommentForm [name="cf-turnstile-response"]')?.value || '' })
             });
             const data = await res.json();
             if (res.ok) {
@@ -504,12 +505,42 @@
         }
     }
 
+    // The page HTML may come from a shared cache; the list itself never does.
+    async function refreshComments() {
+        try {
+            const res = await fetch('/api/novels/{{ novel.id }}/comments', { cache: 'no-store' });
+            if (!res.ok) return;
+            const items = await res.json();
+            const list = document.getElementById('commentsList');
+            if (!list || !Array.isArray(items)) return;
+            const cards = items.map(item => {
+                const card = ui.element('div', 'p-3.5 bg-slate-800/40 rounded-2xl border border-slate-800/80 space-y-1.5 text-xs hover:border-slate-700 transition-colors');
+                const header = ui.element('div', 'flex items-center justify-between');
+                const identity = ui.element('div', 'flex items-center gap-2');
+                identity.append(ui.element('span', 'text-base', item.user_avatar || '🧙‍♂️'), ui.element('span', 'font-bold text-slate-200', item.user_name));
+                header.append(identity, ui.element('span', 'text-[10px] text-slate-500 font-mono', item.created_at));
+                card.append(header, ui.element('p', 'text-slate-300 leading-relaxed pl-6', item.content));
+                return card;
+            });
+            if (cards.length) {
+                list.replaceChildren(...cards);
+            } else {
+                const empty = ui.element('div', 'text-center py-8 text-slate-500 text-xs italic', 'Chưa có bình luận nào. Hãy là người đầu tiên để lại cảm nghĩ!');
+                empty.id = 'noCommentsMsg';
+                list.replaceChildren(empty);
+            }
+            const countH = document.getElementById('commentCountHeader');
+            if (countH) countH.textContent = String(cards.length);
+        } catch (err) { /* keep the server-rendered list */ }
+    }
+
     // Update favorite button status on load
     document.addEventListener('DOMContentLoaded', () => {
         const favs = getFavorites();
         const isFav = favs.some(f => f.id === {{ novel.id }});
         updateFavoriteButtonState({{ novel.id }}, isFav);
         selectAvatar('🧙‍♂️');
+        refreshComments();
     });
 </script>
 {% endblock %}

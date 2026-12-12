@@ -17,7 +17,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
     // Mọi chữ đến từ radar (tên, giới thiệu, URL) là dữ liệu không tin cậy: chỉ dùng textContent.
     const STATUSES = ['proposed', 'approved', 'imported', 'rejected', 'duplicate'];

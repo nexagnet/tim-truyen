@@ -15,7 +15,8 @@ def identity_context(request):
 
 
 def display_context(request):
-    return {"show_raw_text": config.SHOW_RAW_TEXT}
+    return {"show_raw_text": config.SHOW_RAW_TEXT, "turnstile_sitekey": config.TURNSTILE_SITEKEY if config.TURNSTILE_SECRET else "",
+            "csp_nonce": getattr(request.state, "csp_nonce", "")}
 
 
 def seo_context(request):

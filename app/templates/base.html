@@ -25,6 +25,7 @@
 
     <!-- Tailwind CSS & DaisyUI -->
     <link href="/static/css/app.css" rel="stylesheet">
+    {% if turnstile_sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
     <meta name="admin-authenticated" content="{{ 'true' if is_admin else 'false' }}">
     <script src="/static/js/app.js"></script>
     <script src="/static/js/lucide.min.js"></script>
@@ -885,6 +886,7 @@
                         <button type="button" onclick="selectRegAvatar('🦁')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🦁</button>
                     </div>
                     <input type="hidden" id="regAvatar" value="🧙‍♂️" />
+                    {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
                 </div>
                 <button type="submit" id="btnRegSubmit" class="btn btn-primary btn-sm w-full rounded-2xl font-bold shadow-lg shadow-emerald-500/25 gap-2">
                     <i data-lucide="sparkles" class="w-4 h-4"></i> Tạo Tài Khoản & Đồng Bộ
@@ -896,7 +898,7 @@
         </form>
     </dialog>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
         lucide.createIcons();
 
         // Open Donate Modal
@@ -1281,7 +1283,7 @@
                 const res = await fetch('/api/user/register', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password, display_name: displayName, avatar, initial_data: initialData })
+                    body: JSON.stringify({ username, password, display_name: displayName, avatar, initial_data: initialData, turnstile_token: document.querySelector('#userRegisterForm [name="cf-turnstile-response"]')?.value || '' })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.detail || 'Đăng ký không thành công');

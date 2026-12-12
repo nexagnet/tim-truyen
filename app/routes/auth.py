@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
-from app import config, userdata
+from app import comment_guard, config, turnstile, userdata
 from app.auth import (COOKIE_NAME, LOGIN_COOKIE, USER_COOKIE_NAME, USER_SESSION_TTL_SECONDS,
                       check_origin, create_session, create_user_session, login_csrf,
                       require_admin, require_user, user_password_hash,
@@ -21,6 +21,7 @@ from app.web import templates
 router = APIRouter()
 
 USERNAME_PATTERN = re.compile(r"[a-z0-9_]{3,50}")
+RESERVED_USERNAMES = frozenset({"admin", "root", "mod", "moderator", "support", "system", "staff", "owner", "null", "undefined"})
 
 
 class UserRegisterRequest(BaseModel):
@@ -29,6 +30,7 @@ class UserRegisterRequest(BaseModel):
     display_name: Optional[str] = Field(None, max_length=100)
     avatar: Optional[str] = Field("🧙‍♂️", max_length=50)
     initial_data: Optional[Dict[str, Any]] = None
+    turnstile_token: str = Field(default="", max_length=2048)
 
 
 class UserLoginRequest(BaseModel):
@@ -112,6 +114,13 @@ async def user_register(payload: UserRegisterRequest, request: Request):
     # ASCII only: str.isalnum() accepts look-alike letters from other scripts.
     if not USERNAME_PATTERN.fullmatch(username):
         raise HTTPException(400, "Tên tài khoản chỉ được chứa chữ cái a-z, số và dấu gạch dưới (3-50 ký tự).")
+
+    if username in RESERVED_USERNAMES or comment_guard.is_reserved_name(username, config.ADMIN_USERNAME):
+        raise HTTPException(400, "Tên tài khoản này không dùng được. Hãy chọn tên khác.")
+    if payload.display_name and comment_guard.is_reserved_name(payload.display_name, config.ADMIN_USERNAME):
+        raise HTTPException(400, "Tên hiển thị này không dùng được. Hãy chọn tên khác.")
+    if not await turnstile.verify(payload.turnstile_token, request.state.actor_ip):
+        raise HTTPException(400, "Không xác minh được bạn là người thật. Vui lòng tải lại trang và thử lại.")
 
     async with AsyncSessionLocal() as db:
         existing = await db.execute(select(User).where(User.username == username))

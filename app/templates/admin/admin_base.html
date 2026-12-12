@@ -89,7 +89,7 @@
         <p>© 2026 Truyện Dịch Việt Admin Panel • Quản trị dịch thuật DeepSeek AI & Tự động đồng bộ nguồn ngầm 24/7</p>
     </footer>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
         lucide.createIcons();
 
         function showToast(message, type = 'info', iconName = null, duration = 3000) {

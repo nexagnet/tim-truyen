@@ -42,6 +42,12 @@ def user_password_hash(password: str) -> str:
     return f"pbkdf2_sha256:100000:{salt}:{digest}"
 
 
+def is_password_hash(encoded: str) -> bool:
+    """True when the value looks like a PBKDF2 hash this module can verify."""
+    parts = (encoded or "").replace("$", ":").split(":")
+    return len(parts) == 4 and parts[0] == "pbkdf2_sha256" and parts[1].isdigit() and bool(parts[2]) and bool(parts[3])
+
+
 def verify_password(password: str, encoded: str) -> bool:
     """Check a password against a stored PBKDF2 hash.
 

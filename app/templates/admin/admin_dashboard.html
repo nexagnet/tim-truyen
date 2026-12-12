@@ -491,7 +491,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     function switchTab(tabId) {
         document.getElementById('tabLibrary').classList.add('hidden');
         document.getElementById('tabBatch').classList.add('hidden');

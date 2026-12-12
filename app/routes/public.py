@@ -13,7 +13,7 @@ from sqlalchemy.orm import load_only
 from app import config
 from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
-from app import comment_guard
+from app import comment_guard, turnstile
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
 from app import catalog
 from app.search import semantic
@@ -313,7 +313,9 @@ async def request_translation_endpoint(novel_id: int, request: Request, db: Asyn
 
 
 @router.get("/api/novels/{novel_id}/comments")
-async def get_comments_endpoint(novel_id: int, chapter_index: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+async def get_comments_endpoint(novel_id: int, response: Response, chapter_index: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+    # Comments change by the minute; the CDN must not keep an old list.
+    response.headers["Cache-Control"] = "no-store"
     query = select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False))
     if chapter_index is not None:
         query = query.where(Comment.chapter_index == chapter_index)
@@ -333,6 +335,19 @@ async def get_comments_endpoint(novel_id: int, chapter_index: Optional[int] = No
         }
         for c in comments
     ]
+
+
+@router.post("/api/csp-report", include_in_schema=False)
+async def csp_report(request: Request):
+    """Receives Content-Security-Policy-Report-Only violations; logged, never stored."""
+    if request.app.state.rate_limiter.allow(f"csp:{request.state.actor_key}", 30, 60):
+        try:
+            report = (await request.json()).get("csp-report", {})
+            logger.warning("CSP report: %s blocked=%s page=%s", str(report.get("violated-directive", ""))[:80],
+                           str(report.get("blocked-uri", ""))[:120], str(report.get("document-uri", ""))[:120])
+        except (ValueError, AttributeError):
+            pass
+    return Response(status_code=204)
 
 
 COMMENT_LIMITS = ((3, 60), (20, 3600))  # (comments, seconds) per visitor
@@ -360,6 +375,8 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
         if not request.app.state.rate_limiter.allow(f"comment{index}:{actor}", limit, seconds):
             raise HTTPException(429, "Bạn bình luận quá nhanh. Vui lòng chờ một lát rồi thử lại.",
                                 headers={"Retry-After": str(seconds)})
+    if not await turnstile.verify(payload.turnstile_token, request.state.actor_ip):
+        raise HTTPException(400, "Không xác minh được bạn là người thật. Vui lòng tải lại trang và thử lại.")
     if comment_guard.too_many_links(content):
         raise HTTPException(400, "Bình luận chứa quá nhiều đường dẫn.")
 

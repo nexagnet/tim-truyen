@@ -371,7 +371,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     let currentFilterCategory = 'all';
 
     function setFilterCategory(cat) {
