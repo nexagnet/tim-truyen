@@ -29,3 +29,9 @@ Mục tiêu: người đọc truyện (hầu hết là khách ẩn danh) đượ
 4. Transform Rule (Modify Request Header): thêm `X-Origin-Verify` = chuỗi bí mật ngẫu nhiên; đặt cùng giá trị vào `CLOUDFLARE_ORIGIN_SECRET` trên Render, cùng với `TRUST_CLOUDFLARE=1` và `SITE_URL`.
 5. Cache Rule: *Cache eligibility = Eligible for cache*, tôn trọng `Cache-Control` của origin, **bỏ qua cache** khi có cookie `tdv_session` hoặc `tdv_user_session`. Cache trang HTML trên gói Free bằng Cache Rule: **chưa thử thật**, cần kiểm tra bằng `cf-cache-status: HIT` sau khi bật.
 6. Tùy chọn: WAF rate limiting (gói Free cho 1 luật theo IP).
+
+## Địa chỉ trang đọc (P1)
+
+- Truyện: `/truyen/{slug}-{id}`; chương: `/truyen/{slug}-{id}/chuong-{n}`. Số `id` là khóa thật, `slug` chỉ để đẹp và cho công cụ tìm kiếm: sai hoặc cũ slug thì tự chuyển 301 về slug hiện tại (đổi tên truyện không làm hỏng liên kết).
+- Địa chỉ cũ `/novel/{id}` và `/novel/{id}/chapter/{n}` chuyển 301 sang địa chỉ mới, giữ nguyên `?page=`. Xuất file vẫn ở `/novel/{id}/export/...`.
+- Mỗi trang truyện có JSON-LD `Book` và `BreadcrumbList`; trang chương có `BreadcrumbList`. Dữ liệu cào được thoát `<`, `>`, `&` nên không thể đóng thẻ `<script>`.
