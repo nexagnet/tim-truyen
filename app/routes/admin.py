@@ -14,7 +14,8 @@ from app import config
 from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
-from app.schemas import (CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
+from app import proposals
+from app.schemas import (ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
 from app.crawler.identity import work_key
@@ -349,3 +350,64 @@ async def delete_glossary_endpoint(glossary_id: int, db: AsyncSession = Depends(
     await db.execute(delete(Glossary).where(Glossary.id == glossary_id))
     await db.commit()
     return {"status": "deleted"}
+
+
+# --- Proposals from the radar -------------------------------------------------
+# A proposal is a suggestion waiting for a person. Nothing below translates: approving
+# marks it, importing only reads the novel's catalog (the same call as "Thêm Link Cào"),
+# and translation remains the separate manual action on the novel's own page.
+
+@router.get("/admin/proposals", response_class=HTMLResponse)
+async def admin_proposals_view(request: Request):
+    return templates.TemplateResponse(request=request, name="admin/admin_proposals.html", context={})
+
+
+@router.get("/api/admin/proposals")
+async def list_proposals_endpoint(status: Optional[str] = Query(default=None, max_length=20),
+                                  db: AsyncSession = Depends(get_db)):
+    if status is not None and status not in proposals.STATUSES:
+        raise HTTPException(status_code=400, detail="Trạng thái không hợp lệ.")
+    rows = await proposals.list_proposals(db, status)
+    return {"counts": await proposals.proposal_counts(db), "items": [proposals.proposal_dict(p) for p in rows]}
+
+
+@router.post("/api/admin/proposals/import")
+async def import_proposals_endpoint(payload: ProposalImportRequest, db: AsyncSession = Depends(get_db)):
+    return await proposals.add_proposals(db, payload.rows)
+
+
+async def _review(db: AsyncSession, proposal_id: int, status: str, note: str | None):
+    try:
+        item = await proposals.set_status(db, proposal_id, status, note)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đề xuất.")
+    return proposals.proposal_dict(item)
+
+
+@router.post("/api/admin/proposals/{proposal_id}/approve")
+async def approve_proposal_endpoint(proposal_id: int, payload: ProposalReviewRequest | None = None,
+                                    db: AsyncSession = Depends(get_db)):
+    return await _review(db, proposal_id, "approved", payload.note if payload else None)
+
+
+@router.post("/api/admin/proposals/{proposal_id}/reject")
+async def reject_proposal_endpoint(proposal_id: int, payload: ProposalReviewRequest | None = None,
+                                   db: AsyncSession = Depends(get_db)):
+    return await _review(db, proposal_id, "rejected", payload.note if payload else None)
+
+
+@router.post("/api/admin/proposals/{proposal_id}/import")
+async def import_proposal_catalog_endpoint(proposal_id: int, db: AsyncSession = Depends(get_db)):
+    """Approved proposal -> library: fetch the novel info and chapter list, never the translation."""
+    item = await db.get(proposals.NovelProposal, proposal_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đề xuất.")
+    if item.status != "approved":
+        raise HTTPException(status_code=409, detail="Chỉ nạp được đề xuất đã duyệt.")
+    result = await crawl_novel_endpoint(CrawlRequest(url=item.source_url, title_vi=item.title_vi), db)
+    item = await db.get(proposals.NovelProposal, proposal_id)
+    item.novel_id = result.get("novel_id")
+    item.status = "imported" if result["status"] == "success" else "duplicate"
+    item.reviewed_at = utcnow()
+    await db.commit()
+    return {**result, "proposal": proposals.proposal_dict(item)}

@@ -1,0 +1,91 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Đề xuất truyện từ radar - Truyện Dịch Việt{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <div class="glass-card p-6 rounded-3xl border border-slate-800">
+        <h1 class="text-2xl font-black text-slate-100">Đề xuất truyện từ radar</h1>
+        <p class="text-xs text-slate-400 leading-relaxed mt-1">
+            Hàng chờ duyệt. Duyệt chỉ đánh dấu; "Nạp mục lục" chỉ lấy thông tin và danh sách chương từ nguồn.
+            Không có nút nào ở đây tự dịch: dịch vẫn bật tay ở trang của từng truyện.
+        </p>
+        <div class="flex flex-wrap gap-2 mt-3" id="proposalFilters"></div>
+    </div>
+    <div id="proposalList" class="space-y-3"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    // Mọi chữ đến từ radar (tên, giới thiệu, URL) là dữ liệu không tin cậy: chỉ dùng textContent.
+    const STATUSES = ['proposed', 'approved', 'imported', 'rejected', 'duplicate'];
+    const LABELS = {proposed: 'Chờ duyệt', approved: 'Đã duyệt', imported: 'Đã nạp', rejected: 'Đã loại', duplicate: 'Trùng'};
+    let current = 'proposed';
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    async function act(id, action, button) {
+        button.disabled = true;
+        try {
+            const response = await fetch('/api/admin/proposals/' + id + '/' + action, {method: 'POST'});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) alert(typeof data.detail === 'string' ? data.detail : 'Không thực hiện được.');
+        } finally {
+            load();
+        }
+    }
+
+    function card(item) {
+        const box = el('div', 'glass-card p-4 rounded-2xl border border-slate-800 space-y-1');
+        box.appendChild(el('div', 'font-bold text-slate-100', item.title_zh + (item.title_vi ? ' / ' + item.title_vi : '')));
+        box.appendChild(el('div', 'text-xs text-slate-400', (item.author ? 'Tác giả: ' + item.author + ' · ' : '') + (item.source_name || '')));
+        if (item.blurb) box.appendChild(el('div', 'text-xs text-slate-300', item.blurb.slice(0, 300)));
+        box.appendChild(el('div', 'text-[11px] font-mono text-slate-500 break-all', item.source_url));
+        if (item.evidence) box.appendChild(el('div', 'text-[11px] text-slate-500 break-all', JSON.stringify(item.evidence)));
+        if (item.note) box.appendChild(el('div', 'text-[11px] text-amber-400', item.note));
+        const row = el('div', 'flex gap-2 pt-2');
+        const add = (label, action) => {
+            const button = el('button', 'btn btn-xs', label);
+            button.type = 'button';
+            button.addEventListener('click', () => act(item.id, action, button));
+            row.appendChild(button);
+        };
+        if (item.status === 'proposed') { add('Duyệt', 'approve'); add('Loại', 'reject'); }
+        if (item.status === 'approved') { add('Nạp mục lục (không dịch)', 'import'); add('Loại', 'reject'); }
+        if (item.novel_id) {
+            const link = el('a', 'btn btn-xs btn-ghost', 'Mở trang quản trị truyện');
+            link.href = '/admin/novel/' + encodeURIComponent(item.novel_id);
+            row.appendChild(link);
+        }
+        box.appendChild(row);
+        return box;
+    }
+
+    async function load() {
+        const response = await fetch('/api/admin/proposals?status=' + encodeURIComponent(current));
+        const data = await response.json();
+        const filters = document.getElementById('proposalFilters');
+        filters.replaceChildren();
+        STATUSES.forEach(status => {
+            const button = el('button', 'btn btn-xs ' + (status === current ? 'btn-primary' : 'btn-ghost'),
+                              LABELS[status] + ' (' + ((data.counts || {})[status] || 0) + ')');
+            button.type = 'button';
+            button.addEventListener('click', () => { current = status; load(); });
+            filters.appendChild(button);
+        });
+        const list = document.getElementById('proposalList');
+        list.replaceChildren();
+        if (!data.items.length) list.appendChild(el('div', 'text-sm text-slate-500', 'Không có đề xuất nào.'));
+        data.items.forEach(item => list.appendChild(card(item)));
+    }
+    load();
+})();
+</script>
+{% endblock %}
