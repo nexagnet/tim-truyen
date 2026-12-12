@@ -1,3 +1,4 @@
+import re
 from fastapi.templating import Jinja2Templates
 from app import config
 from app.config import BASE_DIR
@@ -17,7 +18,8 @@ def identity_context(request):
 def display_context(request):
     return {"show_raw_text": config.SHOW_RAW_TEXT, "turnstile_sitekey": config.TURNSTILE_SITEKEY if config.TURNSTILE_SECRET else "",
             "google_login_enabled": bool(config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET),
-            "csp_nonce": getattr(request.state, "csp_nonce", "")}
+            "csp_nonce": getattr(request.state, "csp_nonce", ""),
+            "cf_analytics_token": config.CF_ANALYTICS_TOKEN if re.fullmatch(r"[0-9a-f]{20,64}", config.CF_ANALYTICS_TOKEN) else ""}
 
 
 def seo_context(request):

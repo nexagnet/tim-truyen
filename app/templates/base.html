@@ -29,6 +29,7 @@
     <!-- Tailwind CSS & DaisyUI -->
     <link href="/static/css/app.css" rel="stylesheet">
     {% if turnstile_sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
+    {% if cf_analytics_token %}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ cf_analytics_token }}"}'></script>{% endif %}
     <meta name="admin-authenticated" content="{{ 'true' if is_admin else 'false' }}">
     <script src="/static/js/app.js"></script>
     <script src="/static/js/lucide.min.js"></script>

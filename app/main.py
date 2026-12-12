@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # Pages whose HTML is identical for every anonymous visitor, so a shared cache
 # (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
 PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
+CHAPTER_PAGE = re.compile(r"^/truyen/[a-z0-9-]*\d+/chuong-\d+$")
 # (attempts, seconds) per visitor for the reader account endpoints. The general
 # write limit (20/min) is far too loose for guessing passwords or minting accounts.
 READER_AUTH_LIMITS = {
@@ -39,9 +40,10 @@ def apply_edge_cache(request: Request, response) -> None:
         return
     if COOKIE_NAME in request.cookies or USER_COOKIE_NAME in request.cookies:
         response.headers["Cache-Control"] = "private, no-store"
-    elif config.PUBLIC_CACHE_SECONDS and "set-cookie" not in response.headers:
-        response.headers["Cache-Control"] = (
-            f"public, max-age=0, s-maxage={config.PUBLIC_CACHE_SECONDS}, stale-while-revalidate=86400")
+    elif "set-cookie" not in response.headers:
+        seconds = config.CHAPTER_CACHE_SECONDS if CHAPTER_PAGE.match(request.url.path) else config.PUBLIC_CACHE_SECONDS
+        if seconds:
+            response.headers["Cache-Control"] = f"public, max-age=0, s-maxage={seconds}, stale-while-revalidate=86400"
 
 
 BASE_CSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -63,6 +65,8 @@ def csp_headers(nonce: str) -> dict:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config.validate_production()
+    from app.monitoring import init_sentry
+    init_sentry()
     if config.ADMIN_USERNAME and not auth_module.is_password_hash(config.ADMIN_PASSWORD_HASH):
         logger.warning("ADMIN_PASSWORD_HASH is not a PBKDF2 hash: admin login is disabled until it is replaced "
                        "(generate one with: python -m app.auth hash-password)")

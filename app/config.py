@@ -86,6 +86,14 @@ TRUST_CLOUDFLARE = os.getenv("TRUST_CLOUDFLARE", "0").strip().lower() in ("1", "
 CLOUDFLARE_ORIGIN_SECRET = os.getenv("CLOUDFLARE_ORIGIN_SECRET", "")
 # How long a shared cache (Cloudflare) may keep an anonymous public page. 0 turns it off.
 PUBLIC_CACHE_SECONDS = integer("PUBLIC_CACHE_SECONDS", 300, 0, 86400)
+# Translated chapter text almost never changes, so its pages may stay cached longer
+# (this also spares the free Render instance). Cached hits do not reach the app, so
+# the daily reader count only sees one visit per cache window.
+CHAPTER_CACHE_SECONDS = integer("CHAPTER_CACHE_SECONDS", 3600, 0, 604800)
+# Optional monitoring. Both are off unless set.
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+SENTRY_TRACES_RATE = float(os.getenv("SENTRY_TRACES_RATE", "0") or 0)
+CF_ANALYTICS_TOKEN = os.getenv("CF_ANALYTICS_TOKEN", "").strip()
 
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))).resolve()
 EXPORT_DIR = DATA_DIR / "exports"
