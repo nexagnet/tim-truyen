@@ -21,6 +21,9 @@
             <span class="hidden sm:inline">Tìm</span>
         </button>
     </form>
+    {% if idea_search_enabled %}
+    <p class="text-xs text-slate-500">Chỉ nhớ máng máng nội dung? <a href="/tim-theo-y-tuong" class="text-emerald-400 hover:underline">Tìm theo ý tưởng</a></p>
+    {% endif %}
 
     {% if term %}
         <p class="text-xs text-slate-500 font-mono">
