@@ -4,20 +4,23 @@
   "name": "truyen-edge",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
+  // A route, not a Custom Domain: the proxied DNS record to Render stays, and the
+  // Worker passes requests on to it. `wrangler deploy` attaches this route, so the
+  // Worker is live on the site as soon as it is deployed.
+  "routes": [{ "pattern": "tim-truyen.win/*", "zone_name": "tim-truyen.win" }],
+  // On *.workers.dev there is no origin behind the Worker to pass requests to.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     // Every request reaches the Worker first so it can send signed-in visitors to the
     // origin; static files are then fetched from ASSETS. Counts against the free
-    // 100,000 requests/day (over that, requests fail, they are never billed).
+    // 100,000 requests/day (never billed; see the route's fail mode in the docs).
     "run_worker_first": true,
     // /truyen/ten-1 is served from truyen/ten-1/index.html, with no trailing slash.
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "none"
-  },
-  "vars": {
-    // The Render address, e.g. https://truyen-dich-viet.onrender.com
-    "ORIGIN": "https://REPLACE-ME.onrender.com"
   }
   // Optional secret (wrangler secret put ORIGIN_SECRET): sent as X-Origin-Verify so the
   // origin can trust CF-Connecting-IP. Must equal CLOUDFLARE_ORIGIN_SECRET on Render.

@@ -3,7 +3,6 @@
 
 export interface Env {
   ASSETS: Fetcher;
-  ORIGIN: string;
   ORIGIN_SECRET?: string;
 }
 
@@ -20,13 +19,18 @@ export default {
       const asset = await env.ASSETS.fetch(request);
       if (asset.status !== 404) return asset;
     }
-    return toOrigin(request, env, url);
+    return toOrigin(request, env);
   },
 } satisfies ExportedHandler<Env>;
 
-async function toOrigin(request: Request, env: Env, url: URL): Promise<Response> {
-  const target = new URL(url.pathname + url.search, env.ORIGIN);
-  const forwarded = new Request(target, new Request(request, { redirect: "manual" }));
-  if (env.ORIGIN_SECRET) forwarded.headers.set("X-Origin-Verify", env.ORIGIN_SECRET);
+// The Worker runs on a route of the site's own zone, so fetching the incoming request
+// continues to the origin behind the proxied DNS record, with the visitor's Host and
+// CF-Connecting-IP. Do not fetch *.onrender.com from here instead: that changes the
+// Host (logins and comments then fail the origin check with 403) and, being another
+// Cloudflare zone, replaces CF-Connecting-IP with one address shared by all visitors.
+function toOrigin(request: Request, env: Env): Promise<Response> {
+  if (!env.ORIGIN_SECRET) return fetch(request);
+  const forwarded = new Request(request);
+  forwarded.headers.set("X-Origin-Verify", env.ORIGIN_SECRET);
   return fetch(forwarded);
 }
