@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 
+{% set robots_noindex = not chapter.content_vi %}
 {% block title %}{{ chapter.chapter_title_vi or chapter.chapter_title_raw }} - {{ novel.title_vi or novel.title }}{% endblock %}
 
 {% block content %}

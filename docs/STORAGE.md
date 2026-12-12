@@ -14,6 +14,8 @@ Câu trả lời phụ thuộc vào việc "nhiều database" nghĩa là gì. Ne
 
 Nguồn: [Neon plans](https://neon.com/docs/introduction/plans). Tài khoản này hiện đã có 4 project.
 
+> **Cập nhật 12/12/2026:** trang giá của Neon hiện ghi gói Free là **1 GB mỗi project** (tổng 20 GB/tài khoản), 100 CU-giờ/project/tháng, 5 GB băng thông ra/project. Các con số 0,5 GB bên dưới là số cũ; chưa đo lại trên tài khoản thật.
+
 Nghĩa là: `CREATE DATABASE` thêm trong project `truyen-dich-viet` **không giúp gì cả** — vẫn chung 0,5 GB. Muốn thêm dung lượng thật thì phải tạo **project mới**, và mỗi project là một Postgres tách biệt: chuỗi kết nối riêng, compute riêng, **không JOIN được với nhau**.
 
 ### Hai giới hạn không thoát được bằng cách chia project

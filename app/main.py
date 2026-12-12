@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -7,12 +8,31 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app import config
-from app.auth import RateLimiter, check_origin, get_session, get_user_session, keyed_hash
+from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
+                      get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
 from app.models import AuditLog
 from app.routes import admin, auth, public
 
 logger = logging.getLogger(__name__)
+
+# Pages whose HTML is identical for every anonymous visitor, so a shared cache
+# (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
+PUBLIC_PAGE = re.compile(r"^/(?:novel/\d+(?:/chapter/\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
+NOINDEX_PREFIXES = ("/admin", "/api/", "/tim-kiem")
+
+
+def apply_edge_cache(request: Request, response) -> None:
+    """Let a CDN share anonymous pages, and forbid it for anything personalised."""
+    if request.method not in {"GET", "HEAD"} or response.status_code != 200 or not PUBLIC_PAGE.match(request.url.path):
+        return
+    if "cache-control" in response.headers:
+        return
+    if COOKIE_NAME in request.cookies or USER_COOKIE_NAME in request.cookies:
+        response.headers["Cache-Control"] = "private, no-store"
+    elif config.PUBLIC_CACHE_SECONDS and "set-cookie" not in response.headers:
+        response.headers["Cache-Control"] = (
+            f"public, max-age=0, s-maxage={config.PUBLIC_CACHE_SECONDS}, stale-while-revalidate=86400")
 
 
 @asynccontextmanager
@@ -44,8 +64,7 @@ async def security_boundary(request: Request, call_next):
     request.state.admin_session = await get_session(request)
     request.state.user_session, request.state.current_user = await get_user_session(request)
     path = request.url.path
-    ip = request.client.host if request.client else "unknown"
-    request.state.actor_key = keyed_hash(ip)
+    request.state.actor_key = keyed_hash(client_ip(request))
     if path.startswith("/admin") and path not in {"/admin/login", "/admin/logout"} and not request.state.admin_session:
         return RedirectResponse("/admin/login", status_code=303)
     limit = 5 if path == "/admin/login" and request.method == "POST" else 300
@@ -70,6 +89,9 @@ async def security_boundary(request: Request, call_next):
     response.headers["Content-Security-Policy"] = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
     if config.APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if path.startswith(NOINDEX_PREFIXES):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    apply_edge_cache(request, response)
     if request.state.admin_session or path.startswith(("/admin", "/api/auth")):
         response.headers["Cache-Control"] = "no-store"
     if request.state.admin_session and request.method not in {"GET", "HEAD", "OPTIONS"}:
