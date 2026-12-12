@@ -14,11 +14,11 @@ from app import config
 from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app import comment_guard, turnstile
-from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
+from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction
 from app import catalog
 from app.search import semantic
 from app.search.jev import JevClient, JevError
-from app.schemas import (CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
+from app.schemas import (CommentReport as CommentReportRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
 from app.translator import translation_manager
@@ -331,7 +331,9 @@ async def get_comments_endpoint(novel_id: int, response: Response, chapter_index
             "content": c.content,
             "likes": c.likes,
             "created_at": c.created_at.strftime("%H:%M %d/%m/%Y"),
-            "chapter_index": c.chapter_index
+            "chapter_index": c.chapter_index,
+            "parent_id": c.parent_id,
+            "is_guest": c.user_id is None and c.user_name != DELETED_NAME,
         }
         for c in comments
     ]
@@ -350,6 +352,7 @@ async def csp_report(request: Request):
     return Response(status_code=204)
 
 
+DELETED_NAME = "Người dùng đã xoá"
 COMMENT_LIMITS = ((3, 60), (20, 3600))  # (comments, seconds) per visitor
 DUPLICATE_WINDOW = datetime.timedelta(minutes=10)
 
@@ -390,6 +393,14 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
         if comment_guard.is_reserved_name(name, config.ADMIN_USERNAME):
             raise HTTPException(400, "Tên này dành riêng cho ban quản trị. Vui lòng chọn tên khác.")
 
+    parent_id = None
+    if payload.parent_id is not None:
+        parent = await db.get(Comment, payload.parent_id)
+        if (parent is None or parent.hidden or parent.novel_id != novel_id or parent.parent_id is not None
+                or parent.chapter_index != payload.chapter_index):
+            raise HTTPException(404, "Không tìm thấy bình luận để trả lời.")
+        parent_id = parent.id
+
     since = datetime.datetime.utcnow() - DUPLICATE_WINDOW
     repeated = await db.scalar(select(Comment.id).where(
         Comment.actor_key == actor, Comment.content == content, Comment.created_at >= since).limit(1))
@@ -404,6 +415,8 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
         content=content,
         likes=0,
         actor_key=actor,
+        user_id=reader.id if reader is not None else None,
+        parent_id=parent_id,
         created_at=datetime.datetime.utcnow()
     )
     db.add(comment)
@@ -418,8 +431,25 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
         "content": comment.content,
         "likes": comment.likes,
         "created_at": "Vừa xong",
-        "chapter_index": comment.chapter_index
+        "chapter_index": comment.chapter_index,
+        "parent_id": comment.parent_id,
+        "is_guest": reader is None,
     }
+
+
+@router.post("/api/comments/{comment_id}/report")
+async def report_comment_endpoint(comment_id: int, payload: CommentReportRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """A reader flags a comment for the admin. One report per visitor per comment; nothing is hidden automatically."""
+    comment = await db.get(Comment, comment_id)
+    if comment is None or comment.hidden:
+        raise HTTPException(404, "Bình luận không tồn tại.")
+    if not request.app.state.rate_limiter.allow(f"report:{request.state.actor_key}", 10, 3600):
+        raise HTTPException(429, "Bạn báo cáo quá nhiều. Vui lòng thử lại sau.")
+    inserted = await db.execute(dialect_insert(CommentReport).values(
+        comment_id=comment_id, actor_key=request.state.actor_key, reason=comment_guard.clean_text(payload.reason)[:100] or None,
+        created_at=datetime.datetime.utcnow()).on_conflict_do_nothing(index_elements=["comment_id", "actor_key"]))
+    await db.commit()
+    return {"status": "success", "new": bool(inserted.rowcount)}
 
 
 @router.post("/api/comments/{comment_id}/like")

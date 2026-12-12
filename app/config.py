@@ -43,6 +43,17 @@ IDEA_SEARCH_DAILY_LIMIT = integer("IDEA_SEARCH_DAILY_LIMIT", 2000, 0)
 # Optional integrations; each is off until its variable is set.
 TURNSTILE_SITEKEY = os.getenv("TURNSTILE_SITEKEY", "").strip()
 TURNSTILE_SECRET = os.getenv("TURNSTILE_SECRET", "").strip()
+# Email (password reset, address verification). Resend or Brevo free tier; neither set = feature off.
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+MAIL_FROM = os.getenv("MAIL_FROM", "").strip()  # e.g. "Truyện Dịch Việt <no-reply@your-domain>"
+# Sign in with Google (OAuth 2.0). Off unless both are set. The redirect URI to register at Google is
+# {SITE_URL}/dang-nhap/google/callback unless GOOGLE_REDIRECT_URI overrides it.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+# Base32 secret for the admin's second step (python -m app.totp new). Empty = login by password alone.
+ADMIN_TOTP_SECRET = os.getenv("ADMIN_TOTP_SECRET", "").strip().replace(" ", "")
 # "off", "report-only" (log violations, block nothing) or "enforce" (see docs/SECURITY_HEADERS.md).
 CSP_MODE = os.getenv("CSP_MODE", "off").strip().lower()
 SHOW_RAW_TEXT = os.getenv("SHOW_RAW_TEXT", "0").strip().lower() in ("1", "true", "yes")

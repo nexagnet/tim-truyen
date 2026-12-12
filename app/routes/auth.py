@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
-from app import comment_guard, config, turnstile, userdata
+from app import comment_guard, config, totp, turnstile, userdata
 from app.auth import (COOKIE_NAME, LOGIN_COOKIE, USER_COOKIE_NAME, USER_SESSION_TTL_SECONDS,
                       check_origin, create_session, create_user_session, login_csrf,
                       require_admin, require_user, user_password_hash,
@@ -73,18 +73,21 @@ async def csrf_token(request: Request):
 @router.get("/admin/login")
 async def login_page(request: Request):
     token = login_csrf()
-    response = templates.TemplateResponse(request=request, name="admin/login.html", context={"csrf_token": token, "error": None})
+    response = templates.TemplateResponse(request=request, name="admin/login.html", context={"csrf_token": token, "error": None, "totp_required": bool(config.ADMIN_TOTP_SECRET)})
     set_login_cookie(response, token)
     return response
 
 
 @router.post("/admin/login")
-async def login(request: Request, username: str = Form(..., max_length=100), password: str = Form(..., max_length=1024), csrf_token: str = Form("")):
+async def login(request: Request, username: str = Form(..., max_length=100), password: str = Form(..., max_length=1024),
+                csrf_token: str = Form(""), totp_code: str = Form("", max_length=20)):
     check_origin(request)
     verify_login_csrf(request, csrf_token)
     valid_password = await asyncio.to_thread(verify_password, password, config.ADMIN_PASSWORD_HASH)
-    if not config.ADMIN_USERNAME or not hmac.compare_digest(username, config.ADMIN_USERNAME) or not valid_password:
-        raise HTTPException(401, "Tên đăng nhập hoặc mật khẩu không đúng.")
+    # The second step is checked only after the password, and fails with the same message.
+    valid_second_step = not config.ADMIN_TOTP_SECRET or totp.verify(config.ADMIN_TOTP_SECRET, totp_code)
+    if not config.ADMIN_USERNAME or not hmac.compare_digest(username, config.ADMIN_USERNAME) or not valid_password or not valid_second_step:
+        raise HTTPException(401, "Tên đăng nhập, mật khẩu hoặc mã xác thực không đúng.")
     token, _ = await create_session()
     response = RedirectResponse("/admin", status_code=303)
     response.set_cookie(COOKIE_NAME, token, max_age=config.SESSION_TTL_SECONDS,

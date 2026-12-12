@@ -149,20 +149,41 @@ async def migrate_novels(connection) -> None:
     await connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_novel_source_url ON novels (source_url)"))
 
 
-async def migrate_comments(connection) -> None:
-    """Additive moderation columns for comments, portable across SQLite and Postgres."""
-    def inspect_comments(sync_connection):
-        inspector = inspect(sync_connection)
-        if "comments" not in inspector.get_table_names():
-            return None
-        return {column["name"] for column in inspector.get_columns("comments")}
+async def add_missing_columns(connection, table: str, additions: dict) -> None:
+    """ALTER TABLE ... ADD COLUMN for each column the table lacks. Additive and portable.
 
-    columns = await connection.run_sync(inspect_comments)
+    Skips tables that do not exist yet: create_all builds those with every column.
+    """
+    def inspect_table(sync_connection):
+        inspector = inspect(sync_connection)
+        if table not in inspector.get_table_names():
+            return None
+        return {column["name"] for column in inspector.get_columns(table)}
+
+    columns = await connection.run_sync(inspect_table)
     if columns is None:
-        return  # fresh database: create_all builds the table with these columns
-    for name, definition in {"hidden": "BOOLEAN NOT NULL DEFAULT FALSE", "actor_key": "VARCHAR(64)"}.items():
+        return
+    for name, definition in additions.items():
         if name not in columns:
-            await connection.execute(text(f"ALTER TABLE comments ADD COLUMN {name} {definition}"))
+            await connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+
+
+async def migrate_comments(connection) -> None:
+    """Moderation, account and reply columns for comments."""
+    await add_missing_columns(connection, "comments", {
+        "hidden": "BOOLEAN NOT NULL DEFAULT FALSE", "actor_key": "VARCHAR(64)",
+        "user_id": "INTEGER", "parent_id": "INTEGER"})
+
+
+async def migrate_accounts(connection) -> None:
+    """Optional email on reader accounts (TIMESTAMP, not DATETIME: only SQLite accepts the latter)."""
+    await add_missing_columns(connection, "users", {"email": "VARCHAR(255)", "email_verified_at": "TIMESTAMP"})
+    exists = await connection.run_sync(lambda sync: "users" in inspect(sync).get_table_names())
+    if exists:
+        duplicates = (await connection.execute(text(
+            "SELECT email FROM users WHERE email IS NOT NULL GROUP BY email HAVING count(*) > 1 LIMIT 1"))).first()
+        if not duplicates:
+            await connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
 
 
 async def backfill_work_keys() -> None:
@@ -195,6 +216,7 @@ async def init_db():
             try:
                 await migrate_novels(connection)
                 await migrate_comments(connection)
+                await migrate_accounts(connection)
                 await migrate_sqlite(connection)
                 await connection.commit()
             except BaseException:
@@ -204,5 +226,6 @@ async def init_db():
         async with engine.begin() as connection:
             await migrate_novels(connection)
             await migrate_comments(connection)
+            await migrate_accounts(connection)
             await connection.run_sync(Base.metadata.create_all)
     await backfill_work_keys()

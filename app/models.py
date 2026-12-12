@@ -102,8 +102,22 @@ class Comment(Base):
     hidden = Column(Boolean, nullable=False, default=False, server_default=false())
     # Keyed hash of the poster's address; lets the duplicate check and the admin see who flooded.
     actor_key = Column(String(64), nullable=True)
+    # Author's reader account (NULL for a guest or once the account is deleted) and, for a reply, the comment it answers.
+    user_id = Column(Integer, nullable=True)
+    parent_id = Column(Integer, nullable=True)
 
     novel = relationship("Novel", back_populates="comments")
+
+
+class CommentReport(Base):
+    __tablename__ = "comment_reports"
+    __table_args__ = (UniqueConstraint("comment_id", "actor_key", name="uq_report_once"),)
+
+    id = Column(Integer, primary_key=True)
+    comment_id = Column(Integer, ForeignKey("comments.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_key = Column(String(64), nullable=False)
+    reason = Column(String(100), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
 class NovelCard(Base):
@@ -185,11 +199,18 @@ class User(Base):
     display_name = Column(String(100), nullable=True)
     avatar = Column(String(50), default="🧙‍♂️")
     data_json = Column(Text, default="{}")
+    # Optional. Only a verified address is used to send a password reset.
+    email = Column(String(255), nullable=True)
+    email_verified_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
     updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
                         onupdate=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
 
     sessions = relationship("UserSession", back_populates="user", cascade="all, delete-orphan")
+    identities = relationship("UserIdentity", back_populates="user", cascade="all, delete-orphan")
+    tokens = relationship("EmailToken", back_populates="user", cascade="all, delete-orphan")
+
+    __table_args__ = (Index("uq_users_email", "email", unique=True),)
 
 
 class UserSession(Base):
@@ -202,3 +223,32 @@ class UserSession(Base):
     created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
 
     user = relationship("User", back_populates="sessions")
+
+
+class UserIdentity(Base):
+    """A sign-in method linked to a reader account (today: Google). Never merged by email."""
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("provider", "subject", name="uq_identity_subject"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(20), nullable=False)
+    subject = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+
+    user = relationship("User", back_populates="identities")
+
+
+class EmailToken(Base):
+    """One-time token mailed to a reader (purpose "reset" or "verify"); only its hash is stored."""
+    __tablename__ = "email_tokens"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose = Column(String(10), nullable=False)
+    email = Column(String(255), nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+
+    user = relationship("User", back_populates="tokens")

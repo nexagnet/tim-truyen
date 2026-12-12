@@ -25,7 +25,7 @@
 <script nonce="{{ csp_nonce }}">
 (function () {
     // Bình luận là dữ liệu không tin cậy: chỉ dùng textContent.
-    const STATES = [['visible', 'Đang hiện'], ['hidden', 'Đã ẩn'], ['all', 'Tất cả']];
+    const STATES = [['visible', 'Đang hiện'], ['hidden', 'Đã ẩn'], ['reported', 'Bị báo cáo'], ['all', 'Tất cả']];
     let state = 'visible';
     let page = 1;
 
@@ -53,7 +53,7 @@
         const where = item.novel_title + (item.chapter_index ? ' · chương ' + item.chapter_index : '');
         box.appendChild(el('div', 'text-xs text-slate-400', where));
         box.appendChild(el('div', 'font-bold text-slate-100',
-            item.user_name + (item.actor ? '  [' + item.actor + ']' : '') + (item.hidden ? '  (đã ẩn)' : '')));
+            item.user_name + (item.actor ? '  [' + item.actor + ']' : '') + (item.hidden ? '  (đã ẩn)' : '') + (item.guest ? '  · khách' : '') + (item.reports ? '  · ' + item.reports + ' báo cáo' : '') + (item.parent_id ? '  · trả lời #' + item.parent_id : '')));
         box.appendChild(el('div', 'text-sm text-slate-300 whitespace-pre-wrap break-words', item.content));
         box.appendChild(el('div', 'text-[11px] text-slate-500', item.created_at || ''));
         const row = el('div', 'flex gap-2 pt-2');

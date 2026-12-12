@@ -103,7 +103,7 @@ def client_ip(request) -> str:
 
 
 def credential_version() -> str:
-    return keyed_hash(f"{config.ADMIN_USERNAME}:{config.ADMIN_PASSWORD_HASH}")
+    return keyed_hash(f"{config.ADMIN_USERNAME}:{config.ADMIN_PASSWORD_HASH}:{config.ADMIN_TOTP_SECRET}")
 
 
 async def get_session(request: Request):

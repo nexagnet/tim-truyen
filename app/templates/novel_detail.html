@@ -168,6 +168,7 @@
                     </div>
 
                     {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
+                    <div id="replyNotice" class="hidden flex items-center gap-2"></div>
                     <div class="flex gap-2">
                         <textarea id="commentContent" required placeholder="Chia sẻ cảm nghĩ về bộ truyện với các đồng đạo..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-900 border-slate-700 text-slate-200 flex-1 min-h-[65px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
                         <button type="submit" id="btnSubmitComment" class="btn btn-primary btn-sm rounded-2xl font-bold h-auto shadow-md shadow-emerald-500/20 px-5">Gửi</button>
@@ -468,33 +469,16 @@
             const res = await fetch('/api/novels/{{ novel.id }}/comments', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: userName, user_avatar: avatar, content: content, website: document.getElementById('commentWebsite').value, turnstile_token: document.querySelector('#postCommentForm [name="cf-turnstile-response"]')?.value || '' })
+                body: JSON.stringify({ user_name: userName, user_avatar: avatar, content: content, parent_id: replyTarget ? replyTarget.id : null, website: document.getElementById('commentWebsite').value, turnstile_token: document.querySelector('#postCommentForm [name="cf-turnstile-response"]')?.value || '' })
             });
             const data = await res.json();
             if (res.ok) {
                 showToast('Đã đăng bình luận!', 'success', 'message-square');
                 document.getElementById('commentContent').value = '';
                 
-                const list = document.getElementById('commentsList');
-                const noMsg = document.getElementById('noCommentsMsg');
-                if (noMsg) noMsg.remove();
-
-                const newCard = document.createElement('div');
-                newCard.className = 'p-3.5 bg-slate-800/40 rounded-2xl border border-slate-800/80 space-y-1.5 text-xs hover:border-slate-700 transition-colors opacity-0 transform translate-y-2';
-                const header = ui.element('div', 'flex items-center justify-between');
-                const identity = ui.element('div', 'flex items-center gap-2');
-                identity.append(ui.element('span', 'text-base', avatar), ui.element('span', 'font-bold text-slate-200', userName));
-                header.append(identity, ui.element('span', 'text-[10px] text-slate-500 font-mono', 'Vừa xong'));
-                newCard.append(header, ui.element('p', 'text-slate-300 leading-relaxed pl-6', content));
-                list.insertBefore(newCard, list.firstChild);
-
-                requestAnimationFrame(() => {
-                    newCard.classList.remove('opacity-0', 'translate-y-2');
-                    newCard.classList.add('opacity-100', 'translate-y-0', 'transition-all', 'duration-300');
-                });
-
-                const countH = document.getElementById('commentCountHeader');
-                if (countH) countH.innerText = parseInt(countH.innerText || '0') + 1;
+                replyTarget = null;
+                updateReplyNotice();
+                await refreshComments();
             } else {
                 showToast('Lỗi: ' + (data.detail || 'Không thể gửi bình luận'), 'error');
             }
@@ -506,6 +490,51 @@
     }
 
     // The page HTML may come from a shared cache; the list itself never does.
+    let replyTarget = null;
+
+    function updateReplyNotice() {
+        const notice = document.getElementById('replyNotice');
+        if (!notice) return;
+        if (!replyTarget) { notice.classList.add('hidden'); notice.replaceChildren(); return; }
+        const cancel = ui.element('button', 'btn btn-ghost btn-xs', 'Huỷ');
+        cancel.type = 'button';
+        cancel.addEventListener('click', () => { replyTarget = null; updateReplyNotice(); });
+        notice.replaceChildren(ui.element('span', 'text-xs text-emerald-300', 'Đang trả lời ' + replyTarget.name), cancel);
+        notice.classList.remove('hidden');
+        document.getElementById('commentContent').focus();
+    }
+
+    async function reportComment(id, button) {
+        button.disabled = true;
+        try {
+            const res = await fetch('/api/comments/' + encodeURIComponent(id) + '/report', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+            showToast(res.ok ? 'Đã gửi báo cáo cho quản trị viên.' : 'Không gửi được báo cáo.', res.ok ? 'success' : 'error');
+        } catch (err) { showToast('Lỗi kết nối', 'error'); }
+    }
+
+    function commentCard(item, isReply) {
+        const card = ui.element('div', 'p-3.5 bg-slate-800/40 rounded-2xl border border-slate-800/80 space-y-1.5 text-xs hover:border-slate-700 transition-colors' + (isReply ? ' ml-6' : ''));
+        const header = ui.element('div', 'flex items-center justify-between');
+        const identity = ui.element('div', 'flex items-center gap-2');
+        identity.append(ui.element('span', 'text-base', item.user_avatar || '🧙‍♂️'), ui.element('span', 'font-bold text-slate-200', item.user_name));
+        if (item.is_guest) identity.append(ui.element('span', 'badge badge-xs badge-ghost', 'Khách'));
+        header.append(identity, ui.element('span', 'text-[10px] text-slate-500 font-mono', item.created_at));
+        const actions = ui.element('div', 'flex gap-2 pl-6');
+        if (!isReply) {
+            const reply = ui.element('button', 'text-[10px] text-slate-400 hover:text-emerald-300', 'Trả lời');
+            reply.type = 'button';
+            reply.addEventListener('click', () => { replyTarget = { id: item.id, name: item.user_name }; updateReplyNotice(); });
+            actions.append(reply);
+        }
+        const report = ui.element('button', 'text-[10px] text-slate-500 hover:text-rose-300', 'Báo cáo');
+        report.type = 'button';
+        report.addEventListener('click', () => reportComment(item.id, report));
+        actions.append(report);
+        card.append(header, ui.element('p', 'text-slate-300 leading-relaxed pl-6', item.content), actions);
+        return card;
+    }
+
     async function refreshComments() {
         try {
             const res = await fetch('/api/novels/{{ novel.id }}/comments', { cache: 'no-store' });
@@ -513,14 +542,15 @@
             const items = await res.json();
             const list = document.getElementById('commentsList');
             if (!list || !Array.isArray(items)) return;
-            const cards = items.map(item => {
-                const card = ui.element('div', 'p-3.5 bg-slate-800/40 rounded-2xl border border-slate-800/80 space-y-1.5 text-xs hover:border-slate-700 transition-colors');
-                const header = ui.element('div', 'flex items-center justify-between');
-                const identity = ui.element('div', 'flex items-center gap-2');
-                identity.append(ui.element('span', 'text-base', item.user_avatar || '🧙‍♂️'), ui.element('span', 'font-bold text-slate-200', item.user_name));
-                header.append(identity, ui.element('span', 'text-[10px] text-slate-500 font-mono', item.created_at));
-                card.append(header, ui.element('p', 'text-slate-300 leading-relaxed pl-6', item.content));
-                return card;
+            const replies = new Map();
+            items.filter(item => item.parent_id).forEach(item => {
+                if (!replies.has(item.parent_id)) replies.set(item.parent_id, []);
+                replies.get(item.parent_id).unshift(item);
+            });
+            const cards = [];
+            items.filter(item => !item.parent_id).forEach(item => {
+                cards.push(commentCard(item, false));
+                (replies.get(item.id) || []).forEach(reply => cards.push(commentCard(reply, true)));
             });
             if (cards.length) {
                 list.replaceChildren(...cards);
@@ -530,7 +560,7 @@
                 list.replaceChildren(empty);
             }
             const countH = document.getElementById('commentCountHeader');
-            if (countH) countH.textContent = String(cards.length);
+            if (countH) countH.textContent = String(items.length);
         } catch (err) { /* keep the server-rendered list */ }
     }
 

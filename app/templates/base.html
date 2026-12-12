@@ -645,6 +645,11 @@
                                 <i data-lucide="cloud" class="w-4 h-4 text-cyan-400"></i> Đồng Bộ Đám Mây
                             </button>
                         </li>
+                        <li>
+                            <a href="/tai-khoan" class="flex items-center gap-2 py-2 hover:bg-slate-800 rounded-xl">
+                                <i data-lucide="user-cog" class="w-4 h-4 text-emerald-400"></i> Tài Khoản
+                            </a>
+                        </li>
                         <li class="border-t border-slate-800 pt-1">
                             <button onclick="handleUserLogout()" class="flex items-center gap-2 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl">
                                 <i data-lucide="log-out" class="w-4 h-4"></i> Đăng Xuất
@@ -857,6 +862,10 @@
                 <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-sm w-full rounded-2xl font-bold shadow-lg shadow-emerald-500/25 gap-2">
                     <i data-lucide="log-in" class="w-4 h-4"></i> Đăng Nhập
                 </button>
+                {% if google_login_enabled %}
+                <a href="/dang-nhap/google" class="btn btn-sm w-full rounded-2xl bg-white text-slate-900 hover:bg-slate-200 border-none font-semibold">Đăng nhập bằng Google</a>
+                {% endif %}
+                <a href="/quen-mat-khau" class="block text-center text-[11px] text-slate-400 hover:text-emerald-300">Quên mật khẩu?</a>
             </form>
 
             <!-- Register Form -->

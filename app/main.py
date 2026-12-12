@@ -15,7 +15,7 @@ from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, 
                       get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
 from app.models import AuditLog
-from app.routes import admin, auth, public
+from app.routes import account, admin, auth, public
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,10 @@ logger = logging.getLogger(__name__)
 PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
 # (attempts, seconds) per visitor for the reader account endpoints. The general
 # write limit (20/min) is far too loose for guessing passwords or minting accounts.
-READER_AUTH_LIMITS = {"/api/user/login": (10, 300), "/api/user/register": (5, 3600)}
+READER_AUTH_LIMITS = {
+    "/api/user/login": (10, 300), "/api/user/register": (5, 3600), "/api/user/password/forgot": (3, 3600),
+    "/api/user/password/reset": (10, 3600), "/api/user/password/change": (10, 3600), "/api/user/email": (5, 3600),
+    "/api/comments/report": (10, 3600)}
 NOINDEX_PREFIXES = ("/admin", "/api/", "/tim-kiem")
 
 
@@ -81,6 +84,7 @@ app.state.rate_limiter = RateLimiter()
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
 app.add_middleware(BodyLimitMiddleware)
 app.include_router(auth.router)
+app.include_router(account.router)
 app.include_router(public.router)
 app.include_router(admin.router)
 

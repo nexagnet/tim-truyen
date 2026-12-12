@@ -16,6 +16,7 @@ def identity_context(request):
 
 def display_context(request):
     return {"show_raw_text": config.SHOW_RAW_TEXT, "turnstile_sitekey": config.TURNSTILE_SITEKEY if config.TURNSTILE_SECRET else "",
+            "google_login_enabled": bool(config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET),
             "csp_nonce": getattr(request.state, "csp_nonce", "")}
 
 
