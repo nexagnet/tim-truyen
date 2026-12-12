@@ -3,6 +3,7 @@ import argparse
 import getpass
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -72,6 +73,24 @@ def verify_user_password(password: str, encoded: str) -> bool:
 
 def keyed_hash(value: str) -> str:
     return hmac.new(config.SESSION_SECRET.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def client_ip(request) -> str:
+    """The visitor's address, as far as it can be trusted.
+
+    Behind Cloudflare the TCP peer is a Cloudflare edge, so keying the rate
+    limiter on it would pool every reader into one bucket.
+    """
+    peer = request.client.host if request.client else "unknown"
+    if not config.TRUST_CLOUDFLARE:
+        return peer
+    secret = config.CLOUDFLARE_ORIGIN_SECRET
+    if secret and not hmac.compare_digest(request.headers.get("x-origin-verify", ""), secret):
+        return peer
+    try:
+        return str(ipaddress.ip_address(request.headers.get("cf-connecting-ip", "").strip()))
+    except ValueError:
+        return peer
 
 
 def credential_version() -> str:

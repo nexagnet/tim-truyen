@@ -5,7 +5,8 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response
+from xml.sax.saxutils import escape as xml_escape
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, desc
 from sqlalchemy.orm import load_only
@@ -27,6 +28,72 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 CHAPTERS_PER_PAGE = 100
+MAX_SITEMAP_URLS = 50_000  # the protocol's per-file ceiling
+SITEMAP_CACHE = "public, max-age=0, s-maxage=3600"
+
+
+def site_base(request: Request) -> str:
+    return config.SITE_URL or str(request.base_url).rstrip("/")
+
+
+def xml_document(root: str, entries: list[tuple[str, Optional[datetime.datetime]]], child: str) -> Response:
+    """One sitemap file. Every value is escaped: titles never appear here, but URLs
+    are built from configuration and database ids."""
+    rows = []
+    for loc, modified in entries:
+        lastmod = f"<lastmod>{modified.strftime('%Y-%m-%d')}</lastmod>" if modified else ""
+        rows.append(f"<{child}><loc>{xml_escape(loc)}</loc>{lastmod}</{child}>")
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<{root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{"".join(rows)}</{root}>')
+    return Response(body, media_type="application/xml", headers={"Cache-Control": SITEMAP_CACHE})
+
+
+@router.get("/robots.txt", include_in_schema=False)
+async def robots_txt(request: Request):
+    body = "\n".join([
+        "User-agent: *",
+        "Disallow: /admin",
+        "Disallow: /api/",
+        "Disallow: /tim-kiem",
+        "Disallow: /novel/*/export/",
+        "",
+        f"Sitemap: {site_base(request)}/sitemap.xml",
+        "",
+    ])
+    return Response(body, media_type="text/plain", headers={"Cache-Control": SITEMAP_CACHE})
+
+
+@router.get("/sitemap.xml", include_in_schema=False)
+async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
+    base = site_base(request)
+    ids = (await db.execute(
+        select(Novel.id).where(Novel.translated_chapters > 0).order_by(Novel.id).limit(MAX_SITEMAP_URLS - 1))).scalars().all()
+    entries = [(f"{base}/sitemap/novels.xml", None)] + [(f"{base}/sitemap/novel/{i}.xml", None) for i in ids]
+    return xml_document("sitemapindex", entries, "sitemap")
+
+
+@router.get("/sitemap/novels.xml", include_in_schema=False)
+async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
+    base = site_base(request)
+    rows = (await db.execute(
+        select(Novel.id, Novel.updated_at).where(Novel.translated_chapters > 0)
+        .order_by(Novel.id).limit(MAX_SITEMAP_URLS))).all()
+    return xml_document("urlset", [(f"{base}/novel/{row.id}", row.updated_at) for row in rows], "url")
+
+
+@router.get("/sitemap/novel/{novel_id}.xml", include_in_schema=False)
+async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+    if await db.scalar(select(Novel.id).where(Novel.id == novel_id)) is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    base = site_base(request)
+    # Only chapters a reader can actually read: an untranslated chapter shows the
+    # Chinese source and is marked noindex, so it must not be advertised.
+    rows = (await db.execute(
+        select(Chapter.chapter_index, Chapter.translated_at)
+        .where(Chapter.novel_id == novel_id, Chapter.status == "completed", Chapter.content_vi.isnot(None))
+        .order_by(Chapter.chapter_index).limit(MAX_SITEMAP_URLS))).all()
+    return xml_document(
+        "urlset", [(f"{base}/novel/{novel_id}/chapter/{row.chapter_index}", row.translated_at) for row in rows], "url")
 
 
 @router.get("/", response_class=HTMLResponse)

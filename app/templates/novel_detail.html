@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 
+{% set meta_description = (novel.description or '')|striptags|truncate(160, True, '…') %}
+{% set robots_noindex = novel.translated_chapters == 0 %}
+{% if novel.cover_url and novel.cover_url.startswith('https://') %}{% set og_image = novel.cover_url %}{% endif %}
 {% block title %}{{ novel.title_vi or novel.title }} - Truyện Dịch Việt{% endblock %}
 
 {% block content %}

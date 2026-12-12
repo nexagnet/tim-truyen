@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Truyện Dịch Việt - Nền Tảng Đọc & Tải Tiểu Thuyết Tiên Hiệp{% endblock %}</title>
     <link rel="icon" type="image/png" href="/static/images/logo.png">
+    {% set page_description = meta_description if meta_description is defined and meta_description else "Đọc và tải tiểu thuyết Trung Quốc đã dịch sang tiếng Việt: tiên hiệp, huyền huyễn, đô thị, ngôn tình." %}
+    <meta name="description" content="{{ page_description }}">
+    {% if robots_noindex is defined and robots_noindex %}<meta name="robots" content="noindex,follow">{% endif %}
+    {% if canonical_url is defined and canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Truyện Dịch Việt">
+    <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
+    <meta property="og:description" content="{{ page_description }}">
+    {% if canonical_url is defined and canonical_url %}<meta property="og:url" content="{{ canonical_url }}">{% endif %}
+    {% if og_image is defined and og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
     
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

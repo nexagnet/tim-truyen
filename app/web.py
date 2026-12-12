@@ -1,4 +1,5 @@
 from fastapi.templating import Jinja2Templates
+from app import config
 from app.config import BASE_DIR
 
 
@@ -13,7 +14,26 @@ def identity_context(request):
     }
 
 
-templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"), context_processors=[identity_context])
+def seo_context(request):
+    """Canonical URL for the current page, or '' while no public site URL is configured.
+
+    Only a listing's page number is part of the canonical address: every other query
+    parameter (filters, search terms, tracking tags) would split one page across many URLs.
+    """
+    site_url = config.SITE_URL
+    if not site_url:
+        return {"site_url": "", "canonical_url": ""}
+    url = site_url + request.url.path
+    page = request.query_params.get("page", "")
+    if page.isdigit() and int(page) > 1:
+        url += f"?page={int(page)}"
+    return {"site_url": site_url, "canonical_url": url}
+
+
+templates = Jinja2Templates(
+    directory=str(BASE_DIR / "app" / "templates"),
+    context_processors=[identity_context, seo_context],
+)
 
 
 def grouped(value):
