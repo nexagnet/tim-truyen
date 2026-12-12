@@ -149,6 +149,22 @@ async def migrate_novels(connection) -> None:
     await connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_novel_source_url ON novels (source_url)"))
 
 
+async def migrate_comments(connection) -> None:
+    """Additive moderation columns for comments, portable across SQLite and Postgres."""
+    def inspect_comments(sync_connection):
+        inspector = inspect(sync_connection)
+        if "comments" not in inspector.get_table_names():
+            return None
+        return {column["name"] for column in inspector.get_columns("comments")}
+
+    columns = await connection.run_sync(inspect_comments)
+    if columns is None:
+        return  # fresh database: create_all builds the table with these columns
+    for name, definition in {"hidden": "BOOLEAN NOT NULL DEFAULT FALSE", "actor_key": "VARCHAR(64)"}.items():
+        if name not in columns:
+            await connection.execute(text(f"ALTER TABLE comments ADD COLUMN {name} {definition}"))
+
+
 async def backfill_work_keys() -> None:
     """Fingerprint novels imported before work_key existed."""
     from sqlalchemy import select, update
@@ -178,6 +194,7 @@ async def init_db():
             await connection.execute(text("BEGIN IMMEDIATE"))
             try:
                 await migrate_novels(connection)
+                await migrate_comments(connection)
                 await migrate_sqlite(connection)
                 await connection.commit()
             except BaseException:
@@ -186,5 +203,6 @@ async def init_db():
     else:
         async with engine.begin() as connection:
             await migrate_novels(connection)
+            await migrate_comments(connection)
             await connection.run_sync(Base.metadata.create_all)
     await backfill_work_keys()

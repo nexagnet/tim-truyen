@@ -57,6 +57,8 @@ class CommentCreate(InputModel):
     user_avatar: Literal["🧙‍♂️", "⚔️", "🐉", "🌸", "🔥", "📜", "⚡"] = "🧙‍♂️"
     content: str = Field(min_length=1, max_length=5000)
     chapter_index: int | None = Field(default=None, ge=1)
+    # Honeypot: the forms render this input hidden, so only a script that fills every field sets it.
+    website: str = Field(default="", max_length=200)
 
 
 class ProposalImportRequest(InputModel):

@@ -43,10 +43,13 @@ def user_password_hash(password: str) -> str:
 
 
 def verify_password(password: str, encoded: str) -> bool:
+    """Check a password against a stored PBKDF2 hash.
+
+    The stored value is never compared to the password directly: otherwise
+    anyone who reads the configuration could log in by typing the hash itself.
+    """
     if not encoded or not password:
         return False
-    if hmac.compare_digest(password, encoded):
-        return True
     try:
         parts = encoded.replace("$", ":").split(":")
         if len(parts) == 4 and parts[0] == "pbkdf2_sha256":

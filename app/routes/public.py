@@ -13,6 +13,7 @@ from sqlalchemy.orm import load_only
 from app import config
 from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
+from app import comment_guard
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
 from app import catalog
 from app.search import semantic
@@ -179,7 +180,7 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
     chapters = chapters_res.scalars().all()
 
     comments_res = await db.execute(
-        select(Comment).where(Comment.novel_id == novel_id).order_by(desc(Comment.created_at)).limit(50)
+        select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(50)
     )
     comments = comments_res.scalars().all()
     await count_interaction(db, request, Novel, novel_id, "view_count", daily=True)
@@ -235,7 +236,7 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
     # most-visited page of a reading site.
 
     comments_res = await db.execute(
-        select(Comment).where(Comment.novel_id == novel_id, Comment.chapter_index == chapter_index).order_by(desc(Comment.created_at)).limit(30)
+        select(Comment).where(Comment.novel_id == novel_id, Comment.chapter_index == chapter_index, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(30)
     )
     comments = comments_res.scalars().all()
 
@@ -313,7 +314,7 @@ async def request_translation_endpoint(novel_id: int, request: Request, db: Asyn
 
 @router.get("/api/novels/{novel_id}/comments")
 async def get_comments_endpoint(novel_id: int, chapter_index: Optional[int] = None, db: AsyncSession = Depends(get_db)):
-    query = select(Comment).where(Comment.novel_id == novel_id)
+    query = select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False))
     if chapter_index is not None:
         query = query.where(Comment.chapter_index == chapter_index)
     query = query.order_by(desc(Comment.created_at)).limit(50)
@@ -334,20 +335,49 @@ async def get_comments_endpoint(novel_id: int, chapter_index: Optional[int] = No
     ]
 
 
+COMMENT_LIMITS = ((3, 60), (20, 3600))  # (comments, seconds) per visitor
+DUPLICATE_WINDOW = datetime.timedelta(minutes=10)
+
+
 @router.post("/api/novels/{novel_id}/comments")
-async def post_comment_endpoint(novel_id: int, payload: CommentCreate, db: AsyncSession = Depends(get_db)):
+async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: Request, db: AsyncSession = Depends(get_db)):
     if await db.get(Novel, novel_id) is None:
         raise HTTPException(404, "Không tìm thấy truyện.")
     if payload.chapter_index is not None:
         chapter = await db.scalar(select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index == payload.chapter_index))
         if chapter is None:
             raise HTTPException(404, "Không tìm thấy chương.")
-    content = payload.content.strip()
+    content = comment_guard.clean_text(payload.content)
     if not content:
         raise HTTPException(status_code=400, detail="Nội dung bình luận không được để trống.")
+    actor = request.state.actor_key
 
-    name = payload.user_name.strip() or "Đạo Hữu Vô Danh"
-    avatar = payload.user_avatar or "🧙‍♂️"
+    if payload.website.strip():
+        # A person never sees the honeypot field. Answer like a success so the bot learns nothing.
+        return {"status": "success", "id": 0, "user_name": payload.user_name, "user_avatar": payload.user_avatar,
+                "content": content, "likes": 0, "created_at": "Vừa xong", "chapter_index": payload.chapter_index}
+    for index, (limit, seconds) in enumerate(COMMENT_LIMITS):
+        if not request.app.state.rate_limiter.allow(f"comment{index}:{actor}", limit, seconds):
+            raise HTTPException(429, "Bạn bình luận quá nhanh. Vui lòng chờ một lát rồi thử lại.",
+                                headers={"Retry-After": str(seconds)})
+    if comment_guard.too_many_links(content):
+        raise HTTPException(400, "Bình luận chứa quá nhiều đường dẫn.")
+
+    # A signed-in reader's comments carry the account's name, so nobody can post as someone else.
+    reader = getattr(request.state, "current_user", None)
+    if reader is not None:
+        name, avatar = reader.display_name or reader.username, reader.avatar or payload.user_avatar
+    else:
+        name = comment_guard.clean_name(payload.user_name) or "Đạo Hữu Vô Danh"
+        avatar = payload.user_avatar or "🧙‍♂️"
+        if comment_guard.is_reserved_name(name, config.ADMIN_USERNAME):
+            raise HTTPException(400, "Tên này dành riêng cho ban quản trị. Vui lòng chọn tên khác.")
+
+    since = datetime.datetime.utcnow() - DUPLICATE_WINDOW
+    repeated = await db.scalar(select(Comment.id).where(
+        Comment.actor_key == actor, Comment.content == content, Comment.created_at >= since).limit(1))
+    if repeated is not None:
+        raise HTTPException(409, "Bạn vừa gửi đúng bình luận này rồi.")
 
     comment = Comment(
         novel_id=novel_id,
@@ -356,6 +386,7 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, db: Async
         user_avatar=avatar,
         content=content,
         likes=0,
+        actor_key=actor,
         created_at=datetime.datetime.utcnow()
     )
     db.add(comment)
@@ -378,7 +409,7 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, db: Async
 async def like_comment_endpoint(comment_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     res = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = res.scalar_one_or_none()
-    if not comment:
+    if not comment or comment.hidden:
         raise HTTPException(status_code=404, detail="Bình luận không tồn tại.")
 
     await count_interaction(db, request, Comment, comment_id, "likes", daily=False)

@@ -1,6 +1,7 @@
 import asyncio
 import hmac
 import json
+import re
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, Form, HTTPException, Request
@@ -8,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
-from app import config
+from app import config, userdata
 from app.auth import (COOKIE_NAME, LOGIN_COOKIE, USER_COOKIE_NAME, USER_SESSION_TTL_SECONDS,
                       check_origin, create_session, create_user_session, login_csrf,
                       require_admin, require_user, user_password_hash,
@@ -18,6 +19,8 @@ from app.models import AdminSession, User, UserSession
 from app.web import templates
 
 router = APIRouter()
+
+USERNAME_PATTERN = re.compile(r"[a-z0-9_]{3,50}")
 
 
 class UserRegisterRequest(BaseModel):
@@ -46,55 +49,9 @@ def set_login_cookie(response, token):
 def merge_user_data(existing_str: str, incoming_data: Optional[Dict[str, Any]]) -> str:
     try:
         current = json.loads(existing_str or "{}")
-    except Exception:
+    except ValueError:
         current = {}
-
-    if not isinstance(current, dict):
-        current = {}
-
-    if not incoming_data or not isinstance(incoming_data, dict):
-        return json.dumps(current, ensure_ascii=False)
-
-    # 1. Favorites merge
-    cur_favs = {f["id"]: f for f in current.get("favorites", []) if isinstance(f, dict) and "id" in f}
-    in_favs = {f["id"]: f for f in incoming_data.get("favorites", []) if isinstance(f, dict) and "id" in f}
-    for fid, fav in in_favs.items():
-        if fid not in cur_favs or (str(fav.get("savedAt", "")) >= str(cur_favs[fid].get("savedAt", ""))):
-            cur_favs[fid] = fav
-    merged_favs = list(cur_favs.values())
-
-    # 2. Reading history merge
-    cur_hist = current.get("reading_history", {})
-    if not isinstance(cur_hist, dict):
-        cur_hist = {}
-    in_hist = incoming_data.get("reading_history", {})
-    if isinstance(in_hist, dict):
-        for nid, h in in_hist.items():
-            if not isinstance(h, dict):
-                continue
-            cur_h = cur_hist.get(str(nid))
-            if not cur_h:
-                cur_hist[str(nid)] = h
-            else:
-                if h.get("chapter_index", 0) >= cur_h.get("chapter_index", 0):
-                    cur_hist[str(nid)] = h
-                elif str(h.get("updated_at", "")) > str(cur_h.get("updated_at", "")):
-                    cur_hist[str(nid)] = h
-
-    # 3. Preferences merge
-    cur_prefs = current.get("preferences", {})
-    if not isinstance(cur_prefs, dict):
-        cur_prefs = {}
-    in_prefs = incoming_data.get("preferences", {})
-    if isinstance(in_prefs, dict):
-        cur_prefs.update(in_prefs)
-
-    result = {
-        "favorites": merged_favs,
-        "reading_history": cur_hist,
-        "preferences": cur_prefs
-    }
-    return json.dumps(result, ensure_ascii=False)
+    return json.dumps(userdata.merge(current, incoming_data), ensure_ascii=False)
 
 
 # ==========================================
@@ -152,8 +109,9 @@ async def logout(session=Depends(require_admin)):
 async def user_register(payload: UserRegisterRequest, request: Request):
     check_origin(request)
     username = payload.username.strip().lower()
-    if not username.isalnum() and not "_" in username:
-        raise HTTPException(400, "Tên tài khoản chỉ được chứa chữ cái, số và dấu gạch dưới.")
+    # ASCII only: str.isalnum() accepts look-alike letters from other scripts.
+    if not USERNAME_PATTERN.fullmatch(username):
+        raise HTTPException(400, "Tên tài khoản chỉ được chứa chữ cái a-z, số và dấu gạch dưới (3-50 ký tự).")
 
     async with AsyncSessionLocal() as db:
         existing = await db.execute(select(User).where(User.username == username))

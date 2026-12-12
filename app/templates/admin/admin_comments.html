@@ -1,0 +1,96 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Bình luận - Truyện Dịch Việt{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <div class="glass-card p-6 rounded-3xl border border-slate-800">
+        <h1 class="text-2xl font-black text-slate-100">Quản lý bình luận</h1>
+        <p class="text-xs text-slate-400 leading-relaxed mt-1">
+            "Ẩn" gỡ bình luận khỏi trang đọc nhưng vẫn giữ lại để khôi phục; "Xoá" là xoá hẳn.
+            Mã nhỏ cạnh tên là dấu vết ẩn danh của người gửi, để nhận ra một nguồn spam.
+        </p>
+        <div class="flex flex-wrap gap-2 mt-3" id="commentFilters"></div>
+    </div>
+    <div id="commentList" class="space-y-3"></div>
+    <div class="flex gap-2">
+        <button type="button" id="commentPrev" class="btn btn-xs btn-ghost">Trang trước</button>
+        <span id="commentPage" class="text-xs text-slate-400 self-center"></span>
+        <button type="button" id="commentNext" class="btn btn-xs btn-ghost">Trang sau</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    // Bình luận là dữ liệu không tin cậy: chỉ dùng textContent.
+    const STATES = [['visible', 'Đang hiện'], ['hidden', 'Đã ẩn'], ['all', 'Tất cả']];
+    let state = 'visible';
+    let page = 1;
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    async function act(item, action, button) {
+        if (action === 'delete' && !confirm('Xoá hẳn bình luận này?')) return;
+        button.disabled = true;
+        try {
+            const response = await fetch('/api/admin/comments/' + encodeURIComponent(item.id) + (action === 'delete' ? '' : '/' + action),
+                                         {method: action === 'delete' ? 'DELETE' : 'POST'});
+            if (!response.ok) alert('Không thực hiện được.');
+        } finally {
+            load();
+        }
+    }
+
+    function card(item) {
+        const box = el('div', 'glass-card p-4 rounded-2xl border border-slate-800 space-y-1' + (item.hidden ? ' opacity-60' : ''));
+        const where = item.novel_title + (item.chapter_index ? ' · chương ' + item.chapter_index : '');
+        box.appendChild(el('div', 'text-xs text-slate-400', where));
+        box.appendChild(el('div', 'font-bold text-slate-100',
+            item.user_name + (item.actor ? '  [' + item.actor + ']' : '') + (item.hidden ? '  (đã ẩn)' : '')));
+        box.appendChild(el('div', 'text-sm text-slate-300 whitespace-pre-wrap break-words', item.content));
+        box.appendChild(el('div', 'text-[11px] text-slate-500', item.created_at || ''));
+        const row = el('div', 'flex gap-2 pt-2');
+        const add = (label, action) => {
+            const button = el('button', 'btn btn-xs', label);
+            button.type = 'button';
+            button.addEventListener('click', () => act(item, action, button));
+            row.appendChild(button);
+        };
+        add(item.hidden ? 'Hiện lại' : 'Ẩn', item.hidden ? 'unhide' : 'hide');
+        add('Xoá', 'delete');
+        box.appendChild(row);
+        return box;
+    }
+
+    async function load() {
+        const response = await fetch('/api/admin/comments?state=' + encodeURIComponent(state) + '&page=' + page);
+        const data = await response.json();
+        const filters = document.getElementById('commentFilters');
+        filters.replaceChildren();
+        STATES.forEach(([value, label]) => {
+            const button = el('button', 'btn btn-xs ' + (value === state ? 'btn-primary' : 'btn-ghost'), label);
+            button.type = 'button';
+            button.addEventListener('click', () => { state = value; page = 1; load(); });
+            filters.appendChild(button);
+        });
+        const list = document.getElementById('commentList');
+        list.replaceChildren();
+        if (!data.items.length) list.appendChild(el('div', 'text-sm text-slate-500', 'Không có bình luận nào.'));
+        data.items.forEach(item => list.appendChild(card(item)));
+        document.getElementById('commentPage').textContent = 'Trang ' + page;
+        document.getElementById('commentPrev').disabled = page <= 1;
+        document.getElementById('commentNext').disabled = data.items.length < 30;
+    }
+    document.getElementById('commentPrev').addEventListener('click', () => { page -= 1; load(); });
+    document.getElementById('commentNext').addEventListener('click', () => { page += 1; load(); });
+    load();
+})();
+</script>
+{% endblock %}

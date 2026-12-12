@@ -1,5 +1,6 @@
 import datetime
 from sqlalchemy import Boolean, Column, Integer, String, Text, DateTime, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import false
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -97,6 +98,10 @@ class Comment(Base):
     content = Column(Text, nullable=False)
     likes = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    # Moderation: hidden comments stay in the table (an admin can restore them) but are never served.
+    hidden = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Keyed hash of the poster's address; lets the duplicate check and the admin see who flooded.
+    actor_key = Column(String(64), nullable=True)
 
     novel = relationship("Novel", back_populates="comments")
 

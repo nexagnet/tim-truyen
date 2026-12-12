@@ -356,6 +356,7 @@
                 <span class="text-xs text-slate-400 self-center">🧙‍♂️</span>
             </div>
 
+            <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label>Website <input type="text" id="chapCommentWebsite" name="website" tabindex="-1" autocomplete="off" /></label></div>
             <textarea id="chapCommentContent" required placeholder="Cảm nghĩ của đạo hữu về tình tiết chương này..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-800 border-slate-700 text-slate-200 w-full min-h-[75px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
 
             <div class="modal-action border-t border-slate-800 pt-3">
@@ -1021,14 +1022,15 @@
             const res = await fetch('/api/novels/{{ novel.id }}/comments', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX })
+                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX, website: document.getElementById('chapCommentWebsite').value })
             });
             if (res.ok) {
                 showToast('Đã gửi bình luận!', 'success');
                 document.getElementById('chap_comment_modal').close();
                 document.getElementById('chapCommentContent').value = '';
             } else {
-                showToast('Không thể gửi bình luận', 'error');
+                const problem = await res.json().catch(() => ({}));
+                showToast(typeof problem.detail === 'string' ? problem.detail : 'Không thể gửi bình luận', 'error');
             }
         }
     }

@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app import config
+from app.body_limit import BodyLimitMiddleware
 from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
                       get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
@@ -19,6 +20,9 @@ logger = logging.getLogger(__name__)
 # Pages whose HTML is identical for every anonymous visitor, so a shared cache
 # (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
 PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
+# (attempts, seconds) per visitor for the reader account endpoints. The general
+# write limit (20/min) is far too loose for guessing passwords or minting accounts.
+READER_AUTH_LIMITS = {"/api/user/login": (10, 300), "/api/user/register": (5, 3600)}
 NOINDEX_PREFIXES = ("/admin", "/api/", "/tim-kiem")
 
 
@@ -54,6 +58,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Truyện Dịch Việt", lifespan=lifespan, docs_url=None if config.APP_ENV == "production" else "/docs")
 app.state.rate_limiter = RateLimiter()
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
+app.add_middleware(BodyLimitMiddleware)
 app.include_router(auth.router)
 app.include_router(public.router)
 app.include_router(admin.router)
@@ -72,13 +77,15 @@ async def security_boundary(request: Request, call_next):
     key = f"{request.state.actor_key}:{'login' if limit == 5 else 'all'}"
     if not path.startswith(("/static/", "/health/")) and not app.state.rate_limiter.allow(key, limit, window):
         return JSONResponse({"detail": "Quá nhiều yêu cầu. Vui lòng thử lại sau."}, status_code=429, headers={"Retry-After": str(window)})
+    reader_limit = READER_AUTH_LIMITS.get(path) if request.method == "POST" else None
+    if reader_limit and not app.state.rate_limiter.allow(f"{request.state.actor_key}:{path}", *reader_limit):
+        return JSONResponse({"detail": "Quá nhiều lần thử. Vui lòng thử lại sau."}, status_code=429,
+                            headers={"Retry-After": str(reader_limit[1])})
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         try:
             check_origin(request)
         except HTTPException as error:
             return JSONResponse({"detail": error.detail}, status_code=error.status_code)
-        if int(request.headers.get("content-length", "0") or "0") > 65_536:
-            return JSONResponse({"detail": "Yêu cầu quá lớn."}, status_code=413)
         if not request.state.admin_session and path != "/admin/login":
             if not app.state.rate_limiter.allow(f"write:{request.state.actor_key}", 20, 60):
                 return JSONResponse({"detail": "Vui lòng chờ trước khi gửi thêm."}, status_code=429)

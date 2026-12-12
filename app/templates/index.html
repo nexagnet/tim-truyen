@@ -262,9 +262,11 @@
                         <a href="{{ novel_url(novel) }}" class="btn btn-primary btn-xs gap-1 font-bold rounded-xl shadow-sm hover:scale-105 transition-all">
                             <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Đọc Truyện
                         </a>
+                        {% if novel.translated_chapters %}
                         <button data-novel-action="download" data-novel-id="{{ novel.id }}" data-title="{{ novel.title_vi or novel.title }}" data-translated="{{ novel.translated_chapters }}" data-total="{{ novel.total_chapters }}" class="btn btn-ghost btn-xs text-slate-300 hover:text-emerald-400 hover:bg-slate-800 rounded-xl gap-1" title="Tải EPUB / TXT">
                             <i data-lucide="download" class="w-3.5 h-3.5"></i> Tải
                         </button>
+                        {% endif %}
                     </div>
 
                     <div class="flex items-center gap-1">
