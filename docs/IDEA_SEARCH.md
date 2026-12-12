@@ -25,9 +25,23 @@ Cùng câu hỏi trong cùng một ngày được lấy từ bộ nhớ đệm, 
 
 Giới hạn 6 lượt/phút mỗi người (`RateLimiter`), trần `IDEA_SEARCH_DAILY_LIMIT` lượt gọi Jev mỗi ngày (mặc định 2000, tính trong RAM nên khởi động lại thì về 0), trang gửi `X-Robots-Tag: noindex`. Hết trần thì trang báo và tìm theo tên vẫn chạy.
 
-## Chưa kiểm chứng
+## Đo thật ngày 2026-12-12
 
-- Chưa gọi Jev thật (môi trường dựng không có khoá và bị chặn mạng). Hợp đồng gọi API được dựng theo tài liệu và test bằng `MockTransport`.
-- Jev đang early access, không công bố danh sách ngôn ngữ; số liệu tiếng Việt chỉ từ preprint bên thứ ba. Phải thử trên 30 đến 50 truyện đã biết đáp án trước khi tin.
+153 truyện trên Neon, thẻ `card-v2`, Jev `jev-1.14.0`, mỗi lượt một câu hỏi.
+
+| Bộ câu hỏi | Top 1 | Top 3 | Top 5 | Top 8 (số hiện trên trang) |
+| --- | --- | --- | --- | --- |
+| 45 câu viết tay từ giới thiệu gốc | 45/45 | 45/45 | 45/45 | 45/45 |
+| 153 câu mơ hồ do DeepSeek đóng vai người đọc, chỉ xem giới thiệu gốc | 139 (91%) | 144 (94%) | 146 (95%) | 147 (96%) |
+
+5 câu về truyện không có trong thư viện đều được báo "không chắc". Mỗi lượt tìm tốn khoảng 0,0008 USD, lập thẻ cho cả thư viện khoảng 0,06 USD.
+
+Thẻ `card-v1` chép cả mô-típ ví dụ trong prompt ("hệ thống", "tông môn", "linh thú"): khoảng 57 lượt gắn mô-típ không có căn cứ trong giới thiệu, `card-v2` còn 1. Đếm bằng cách dò chữ Hán tương ứng, nên chỉ là ước lượng. Ai đã lập thẻ v1 thì chạy lại với `--refresh-stale`.
+
+## Giới hạn còn lại
+
+- Cả hai bộ câu hỏi đều sinh từ giới thiệu gốc. Người đọc thật hay nhớ tình tiết trong chương truyện, thẻ không có những tình tiết đó, nên tỉ lệ ngoài đời sẽ thấp hơn số trên.
+- Giới thiệu gốc ngắn (17/153 truyện dưới 50 ký tự) cho thẻ nghèo thông tin.
+- Mới đo ở cỡ 153 truyện. Khi thư viện vượt `IDEA_SEARCH_MAX_OPTIONS` và phải chia mảnh thì cần đo lại.
 - Xác suất của Jev đo độ tập trung, không phải xác suất đúng: giao diện chỉ dùng thứ tự, không hiện phần trăm.
 - Câu người đọc gõ đi tới máy chủ Jev ở Mỹ (trang có ghi chú).

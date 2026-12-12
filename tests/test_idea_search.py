@@ -268,6 +268,11 @@ async def test_card_prompt_treats_synopsis_as_data_and_caps_it():
     assert "Huyền huyễn" in user["content"]
 
 
+async def test_card_prompt_names_no_example_motif_the_model_could_copy():
+    system = cards.build_messages(Novel(title="书", description="一个故事"))[0]["content"].lower()
+    assert not [m for m in ("trọng sinh", "hệ thống", "tông môn", "linh thú") if m in system]
+
+
 async def test_only_novels_with_synopsis_and_no_card_need_one(db):
     ids = await add_novels(db, 2)
     db.add(Novel(title="无简介", source_url="https://www.piaotia.com/html/9/99/index.html"))
