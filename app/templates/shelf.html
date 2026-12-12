@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% set robots_noindex = true %}
+{% block title %}Tủ truyện của tôi - Truyện Dịch Việt{% endblock %}
+
+{% block content %}
+<div class="container mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-8">
+    <header class="space-y-2">
+        <h1 class="text-3xl font-black tracking-tight font-heading text-white flex items-center gap-3">
+            <i data-lucide="bookmark-check" class="w-8 h-8 text-rose-400"></i> Tủ truyện của tôi
+        </h1>
+        <p class="text-sm text-slate-400">
+            Truyện bạn đang đọc, đã thích và đã đọc xong, lấy từ lịch sử trên thiết bị này
+            {% if is_user_authenticated %}và tài khoản của bạn (tự đồng bộ){% else %}— <button type="button" class="text-emerald-400 hover:underline" onclick="document.getElementById('user_auth_modal')?.showModal()">đăng nhập</button> để dùng chung giữa các thiết bị{% endif %}.
+        </p>
+    </header>
+
+    <div id="shelfEmpty" class="hidden text-center py-16 text-slate-500 bg-slate-900/60 border border-slate-800 rounded-3xl">
+        Tủ truyện còn trống. Hãy mở một truyện, đọc vài chương hoặc bấm "Yêu thích".
+    </div>
+    <section id="shelfReading" class="space-y-3 hidden"><h2 class="text-lg font-bold text-slate-100">Đang đọc</h2><div class="grid gap-3 sm:grid-cols-2" data-list></div></section>
+    <section id="shelfFavorites" class="space-y-3 hidden"><h2 class="text-lg font-bold text-slate-100">Yêu thích</h2><div class="grid gap-3 sm:grid-cols-2" data-list></div></section>
+    <section id="shelfFinished" class="space-y-3 hidden"><h2 class="text-lg font-bold text-slate-100">Đã đọc xong</h2><div class="grid gap-3 sm:grid-cols-2" data-list></div></section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(async function () {
+    // Tên truyện và địa chỉ lấy từ máy chủ nhưng vẫn là dữ liệu không tin cậy: chỉ dùng textContent.
+    const favorites = getFavorites();
+    const history = getReadingHistory();
+    const ids = [...new Set([...favorites.map(f => f.id), ...Object.keys(history).map(Number)])]
+        .filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 100);
+    if (!ids.length) { document.getElementById('shelfEmpty').classList.remove('hidden'); return; }
+
+    let facts = {};
+    try {
+        const res = await fetch('/api/library/lookup?ids=' + ids.join(','), {cache: 'no-store'});
+        if (res.ok) facts = await res.json();
+    } catch (e) { /* offline: show what this device already knows */ }
+
+    function card(id, extra) {
+        const fact = facts[String(id)] || {};
+        const saved = favorites.find(f => f.id === id) || {};
+        const entry = history[String(id)];
+        const title = fact.title || saved.title || (entry && entry.novel_title) || ('Truyện #' + id);
+        const path = fact.path || ('/truyen/truyen-' + id);
+        const total = fact.total || saved.total || 0;
+        const read = entry ? Number(entry.chapter_index) || 0 : 0;
+        const box = ui.element('div', 'glass-card p-4 rounded-2xl border border-slate-800 space-y-2');
+        const link = ui.element('a', 'font-bold text-slate-100 hover:text-emerald-300 block', title);
+        link.href = path;
+        box.append(link);
+        const notes = [];
+        if (read) notes.push('Đã đọc đến chương ' + read + (total ? ' / ' + total : ''));
+        if (total && read && total > read) notes.push('còn ' + (total - read) + ' chương chưa đọc');
+        if (notes.length) box.append(ui.element('div', 'text-xs text-slate-400', notes.join(' · ')));
+        const row = ui.element('div', 'flex gap-2 pt-1');
+        if (read) {
+            const next = ui.element('a', 'btn btn-primary btn-xs rounded-xl', 'Đọc tiếp chương ' + read);
+            next.href = path + '/chuong-' + read;
+            row.append(next);
+        } else {
+            const open = ui.element('a', 'btn btn-ghost btn-xs rounded-xl', 'Mở truyện');
+            open.href = path;
+            row.append(open);
+        }
+        box.append(row);
+        return box;
+    }
+
+    const reading = [], finished = [], loved = [];
+    Object.keys(history).forEach(key => {
+        const id = Number(key), entry = history[key];
+        const total = (facts[key] && facts[key].total) || 0;
+        const done = total > 0 && Number(entry.chapter_index) >= total;
+        (done ? finished : reading).push({id, at: String(entry.updated_at || '')});
+    });
+    favorites.forEach(f => loved.push({id: f.id, at: String(f.savedAt || '')}));
+    const byRecent = (a, b) => b.at.localeCompare(a.at);
+
+    [['shelfReading', reading], ['shelfFavorites', loved], ['shelfFinished', finished]].forEach(([section, items]) => {
+        if (!items.length) return;
+        const holder = document.getElementById(section);
+        holder.classList.remove('hidden');
+        holder.querySelector('[data-list]').replaceChildren(...items.sort(byRecent).map(item => card(item.id)));
+    });
+    if (!reading.length && !loved.length && !finished.length) document.getElementById('shelfEmpty').classList.remove('hidden');
+})();
+</script>
+{% endblock %}

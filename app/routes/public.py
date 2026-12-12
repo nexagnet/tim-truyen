@@ -4,17 +4,18 @@ import json
 import logging
 from typing import Optional
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, FileResponse, Response, RedirectResponse
 from xml.sax.saxutils import escape as xml_escape
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, desc
 from sqlalchemy.orm import load_only
 from app import config
-from app.auth import require_admin, keyed_hash, utcnow
+from app.auth import check_origin, require_admin, require_user, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app import comment_guard, turnstile
-from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction
+from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelDailyView, NovelRating
 from app import catalog
 from app.search import semantic
 from app.search.jev import JevClient, JevError
@@ -183,7 +184,7 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
         select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(50)
     )
     comments = comments_res.scalars().all()
-    await count_interaction(db, request, Novel, novel_id, "view_count", daily=True)
+    await record_view(db, request, novel_id)
 
     return templates.TemplateResponse(
         request=request,
@@ -239,6 +240,7 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
         select(Comment).where(Comment.novel_id == novel_id, Comment.chapter_index == chapter_index, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(30)
     )
     comments = comments_res.scalars().all()
+    await record_view(db, request, novel_id)
 
     return templates.TemplateResponse(
         request=request,
@@ -464,6 +466,32 @@ async def like_comment_endpoint(comment_id: int, request: Request, db: AsyncSess
     return {"status": "success", "likes": comment.likes}
 
 
+class RatingRequest(BaseModel):
+    stars: int = Field(..., ge=1, le=5)
+
+
+@router.post("/api/novels/{novel_id}/rating")
+async def rate_novel_endpoint(novel_id: int, payload: RatingRequest, request: Request,
+                              user=Depends(require_user), db: AsyncSession = Depends(get_db)):
+    """One rating per reader account; sending another changes it. Totals are kept on the novel."""
+    check_origin(request)
+    if await db.get(Novel, novel_id) is None:
+        raise HTTPException(404, "Không tìm thấy truyện.")
+    previous = await db.get(NovelRating, (novel_id, user.id))
+    if previous is None:
+        db.add(NovelRating(novel_id=novel_id, user_id=user.id, stars=payload.stars))
+        delta_sum, delta_count = payload.stars, 1
+    else:
+        delta_sum, delta_count = payload.stars - previous.stars, 0
+        previous.stars = payload.stars
+    await db.execute(update(Novel).where(Novel.id == novel_id).values(
+        rating_sum=Novel.rating_sum + delta_sum, rating_count=Novel.rating_count + delta_count))
+    await db.commit()
+    novel = await db.scalar(select(Novel).where(Novel.id == novel_id).execution_options(populate_existing=True))
+    return {"status": "success", "stars": payload.stars, "rating_sum": novel.rating_sum, "rating_count": novel.rating_count,
+            "average": round(novel.rating_sum / novel.rating_count, 2) if novel.rating_count else None}
+
+
 @router.get("/api/novels/{novel_id}/download")
 @router.get("/novel/{novel_id}/export/{export_format}")
 async def download_novel_endpoint(
@@ -515,6 +543,17 @@ async def count_interaction(db, request, model, entity_id, field, daily):
     if inserted.rowcount:
         await db.execute(update(model).where(model.id == entity_id).values({field: func.coalesce(getattr(model, field), 0) + 1}))
     await db.commit()
+    return bool(inserted.rowcount)
+
+
+async def record_view(db, request, novel_id):
+    """Count a reader once per novel per day, in the total and in the per-day table behind the 7/30-day charts."""
+    if await count_interaction(db, request, Novel, novel_id, "view_count", daily=True):
+        today = utcnow().date()
+        statement = dialect_insert(NovelDailyView).values(novel_id=novel_id, day=today, views=1)
+        await db.execute(statement.on_conflict_do_update(index_elements=["novel_id", "day"],
+                                                         set_={"views": NovelDailyView.views + 1}))
+        await db.commit()
 
 
 # --- Library: rankings, search, genres --------------------------------------
@@ -538,17 +577,74 @@ def library_context(**extra):
             "idea_search_enabled": bool(config.JEV_API_KEY), **extra}
 
 
+# --- Progressive web app ------------------------------------------------------
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+async def web_manifest():
+    return JSONResponse({
+        "name": "Truyện Dịch Việt", "short_name": "Truyện Việt", "lang": "vi", "dir": "ltr",
+        "description": "Đọc tiểu thuyết Trung Quốc dịch sang tiếng Việt.",
+        "start_url": "/?source=pwa", "scope": "/", "display": "standalone",
+        "background_color": "#020617", "theme_color": "#022c22",
+        "icons": [
+            {"src": "/static/images/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/images/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/images/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@router.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    # Served from the root so it can control every page; revalidated each time so a new version rolls out.
+    return FileResponse(config.BASE_DIR / "app" / "static" / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@router.get("/offline", response_class=HTMLResponse, include_in_schema=False)
+async def offline_page(request: Request):
+    return templates.TemplateResponse(request=request, name="offline.html", context={})
+
+
+@router.get("/tu-truyen", response_class=HTMLResponse)
+async def shelf_view(request: Request):
+    """The reader's shelf. The page is a shell: the lists come from this device's history and favourites."""
+    response = templates.TemplateResponse(request=request, name="shelf.html", context=library_context())
+    return response
+
+
+@router.get("/api/library/lookup")
+async def library_lookup(response: Response, ids: str = Query("", max_length=800), db: AsyncSession = Depends(get_db)):
+    """Public facts the shelf needs for up to 100 novels: title, progress, link. No per-reader data."""
+    response.headers["Cache-Control"] = "no-store"
+    wanted = []
+    for part in ids.split(","):
+        if part.strip().isdigit() and 0 < int(part) <= 2_147_483_647 and int(part) not in wanted:
+            wanted.append(int(part))
+    wanted = wanted[:100]
+    if not wanted:
+        return {}
+    rows = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi, Novel.cover_url, Novel.total_chapters,
+                                    Novel.translated_chapters).where(Novel.id.in_(wanted)))).all()
+    return {str(row.id): {"title": row.title_vi or row.title, "cover": row.cover_url or "", "total": row.total_chapters or 0,
+                          "translated": row.translated_chapters or 0, "path": novel_path(row)} for row in rows}
+
+
 @router.get("/bang-xep-hang", response_class=HTMLResponse)
 async def rankings_view(request: Request, board: str = Query("viet"), sort: str = Query(""),
                         page: int = Query(1, ge=1, le=200), db: AsyncSession = Depends(get_db)):
     board = board if board in ("viet", "trung") else "viet"
     chosen, label, query = catalog.ranked_query(board, sort)
     novels, total = await paginate(db, query, page)
+    window_totals = {}
+    if chosen in catalog.WINDOWS and novels:
+        views = catalog.window_views(catalog.WINDOWS[chosen])
+        rows = await db.execute(select(views.c.novel_id, views.c.total).where(views.c.novel_id.in_([n.id for n in novels])))
+        window_totals = {row.novel_id: int(row.total) for row in rows}
     # The source counters are a snapshot; show the reader how old they are.
     captured = await db.scalar(select(func.max(Novel.source_stats_at))) if board == "trung" else None
     return templates.TemplateResponse(request=request, name="rankings.html", context=library_context(
         novels=novels, total=total, page=page, page_size=PAGE_SIZE,
-        board=board, sort=chosen, sort_label=label, captured_at=captured,
+        board=board, sort=chosen, sort_label=label, captured_at=captured, window_totals=window_totals,
         vi_orderings=catalog.VI_ORDERINGS, cn_orderings=catalog.CN_ORDERINGS))
 
 

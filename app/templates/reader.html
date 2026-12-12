@@ -1046,6 +1046,17 @@
     }
 
 
+    // Offline reading: ask the service worker to keep the next five chapters (never on a data-saver connection).
+    function prefetchNextChapters() {
+        const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (!worker || (navigator.connection && navigator.connection.saveData)) return;
+        const base = {{ novel_url(novel)|tojson }};
+        const last = {{ novel.total_chapters or 0 }};
+        const urls = [];
+        for (let index = CURRENT_CHAP_INDEX + 1; index <= Math.min(last, CURRENT_CHAP_INDEX + 5); index++) urls.push(base + '/chuong-' + index);
+        if (urls.length) worker.postMessage({ type: 'prefetch', urls });
+    }
+
     // Init on page load
     document.addEventListener('DOMContentLoaded', () => {
         applyPreferences();
@@ -1053,6 +1064,7 @@
         applyZenMode(getZenModePref());
         // Tải danh sách chương qua API ngay từ đầu
         fetchNovelChapters();
+        prefetchNextChapters();
         // Ghi nhận tiến độ đọc
         if (typeof updateReadingProgress === 'function') {
             updateReadingProgress(NOVEL_ID, {{ (novel.title_vi or novel.title)|tojson }}, CURRENT_CHAP_INDEX, {{ (chapter.chapter_title_vi or chapter.chapter_title_raw)|tojson }});

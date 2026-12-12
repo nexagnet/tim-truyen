@@ -31,6 +31,14 @@
         {% if not mail_enabled %}<p class="text-[11px] text-slate-500">Website chưa bật gửi thư nên chưa thể xác minh email.</p>{% endif %}
     </section>
 
+    <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-2">
+        <h2 class="font-bold text-slate-100">Thư báo chương mới</h2>
+        <p class="text-xs text-slate-400">Mỗi tuần một thư liệt kê chương mới đã dịch của các truyện bạn yêu thích. Cần email đã xác minh.</p>
+        <label class="flex items-center gap-2 text-sm text-slate-200">
+            <input type="checkbox" id="digestToggle" class="checkbox checkbox-sm" {{ 'checked' if account.digest }} /> Gửi thư báo chương mới hàng tuần
+        </label>
+    </section>
+
     {% if google_enabled %}
     <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-3">
         <h2 class="font-bold text-slate-100">Đăng nhập bằng Google</h2>
@@ -92,6 +100,10 @@
         await call('DELETE', '/api/user', {password: (document.getElementById('deletePassword') || {}).value || '', confirm_username: (document.getElementById('deleteConfirm') || {}).value || ''});
         window.location.assign('/');
     }, 'Đã xoá tài khoản.');
+    document.getElementById('digestToggle').addEventListener('change', async (event) => {
+        try { await call('POST', '/api/user/digest', {enabled: event.target.checked}); result.className = 'text-sm text-emerald-300'; result.textContent = 'Đã lưu cài đặt thư báo.'; }
+        catch (error) { event.target.checked = !event.target.checked; result.className = 'text-sm text-rose-300'; result.textContent = error.message; }
+    });
     document.getElementById('logoutAll').addEventListener('click', async () => {
         try { await call('POST', '/api/user/logout-all'); window.location.assign('/'); }
         catch (error) { result.textContent = error.message; }

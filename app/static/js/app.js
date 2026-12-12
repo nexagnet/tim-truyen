@@ -76,3 +76,10 @@ document.addEventListener('click', async event => {
         await window.handleVoteRequestNovel(id);
     }
 });
+
+// Offline reading: the service worker keeps assets and the chapters being read.
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => { /* private mode or an unsupported browser: the site works without it */ });
+    });
+}

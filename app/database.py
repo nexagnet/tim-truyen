@@ -131,6 +131,8 @@ async def migrate_novels(connection) -> None:
         "source_monthly_recommends": "INTEGER",
         "source_word_count": "INTEGER",
         "source_stats_at": "TIMESTAMP",
+        "rating_sum": "INTEGER NOT NULL DEFAULT 0",
+        "rating_count": "INTEGER NOT NULL DEFAULT 0",
     }
     for name, definition in additions.items():
         if name not in columns:
@@ -177,7 +179,9 @@ async def migrate_comments(connection) -> None:
 
 async def migrate_accounts(connection) -> None:
     """Optional email on reader accounts (TIMESTAMP, not DATETIME: only SQLite accepts the latter)."""
-    await add_missing_columns(connection, "users", {"email": "VARCHAR(255)", "email_verified_at": "TIMESTAMP"})
+    await add_missing_columns(connection, "users", {
+        "email": "VARCHAR(255)", "email_verified_at": "TIMESTAMP",
+        "digest_enabled": "BOOLEAN NOT NULL DEFAULT FALSE", "digest_sent_at": "TIMESTAMP"})
     exists = await connection.run_sync(lambda sync: "users" in inspect(sync).get_table_names())
     if exists:
         duplicates = (await connection.execute(text(

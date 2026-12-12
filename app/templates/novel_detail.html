@@ -74,8 +74,19 @@
                     <progress class="progress progress-primary w-full h-2.5 rounded-full shadow-inner" value="{{ pct|round(1) }}" max="100"></progress>
                 </div>
 
+                <!-- Rating -->
+                <div id="ratingBox" data-novel-id="{{ novel.id }}" data-sum="{{ novel.rating_sum or 0 }}" data-count="{{ novel.rating_count or 0 }}"
+                     class="flex flex-wrap items-center justify-center md:justify-start gap-2 text-xs">
+                    <span id="ratingSummary" class="text-slate-300 font-semibold"></span>
+                    <span id="ratingStars" class="flex gap-0.5" role="group" aria-label="Chấm điểm truyện"></span>
+                </div>
+
                 <!-- Action Buttons -->
                 <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-2">
+                    <a id="continueReading" href="#" data-base="{{ novel_url(novel) }}"
+                       class="hidden btn btn-secondary btn-sm rounded-2xl gap-2 font-bold shadow-lg hover:scale-105 transition-all">
+                        <i data-lucide="bookmark" class="w-4 h-4"></i> <span id="continueLabel">Đọc tiếp</span>
+                    </a>
                     {% if first_translated %}
                     <a href="{{ chapter_url(novel, first_translated.chapter_index) }}" class="btn btn-primary btn-sm rounded-2xl gap-2 font-bold shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all">
                         <i data-lucide="book-open" class="w-4 h-4"></i> Đọc Từ Đầu (Ch. {{ first_translated.chapter_index }})
@@ -564,6 +575,50 @@
         } catch (err) { /* keep the server-rendered list */ }
     }
 
+    // ---- Rating (one per account) -------------------------------------------------
+    function renderRating(sum, count, mine) {
+        const summary = document.getElementById('ratingSummary');
+        summary.textContent = count > 0 ? '★ ' + (sum / count).toFixed(1) + ' (' + count + ' đánh giá)' : 'Chưa có đánh giá';
+        const holder = document.getElementById('ratingStars');
+        const buttons = [];
+        for (let value = 1; value <= 5; value++) {
+            const star = ui.element('button', 'text-lg leading-none ' + (value <= mine ? 'text-amber-400' : 'text-slate-600 hover:text-amber-300'), '★');
+            star.type = 'button';
+            star.title = value + ' sao';
+            star.addEventListener('click', () => submitRating(value));
+            buttons.push(star);
+        }
+        holder.replaceChildren(...buttons);
+    }
+
+    async function submitRating(stars) {
+        if (!window.isUserLoggedIn) { showToast('Hãy đăng nhập để chấm điểm truyện.', 'info'); return; }
+        try {
+            const res = await fetch('/api/novels/{{ novel.id }}/rating', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stars }) });
+            const data = await res.json();
+            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Không chấm điểm được.');
+            renderRating(data.rating_sum, data.rating_count, stars);
+            showToast('Đã ghi nhận ' + stars + ' sao.', 'success');
+        } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    function setupRating() {
+        const box = document.getElementById('ratingBox');
+        renderRating(Number(box.dataset.sum), Number(box.dataset.count), 0);
+    }
+
+    // ---- "Đọc tiếp" from the reading history (this device and the synced account) ----
+    function setupContinue() {
+        const link = document.getElementById('continueReading');
+        const entry = getReadingHistory()['{{ novel.id }}'];
+        const index = entry && Number(entry.chapter_index);
+        if (!link || !Number.isSafeInteger(index) || index < 1) return;
+        link.href = link.dataset.base + '/chuong-' + index;
+        document.getElementById('continueLabel').textContent = 'Đọc tiếp chương ' + index;
+        link.classList.remove('hidden');
+    }
+
     // Update favorite button status on load
     document.addEventListener('DOMContentLoaded', () => {
         const favs = getFavorites();
@@ -571,6 +626,8 @@
         updateFavoriteButtonState({{ novel.id }}, isFav);
         selectAvatar('🧙‍♂️');
         refreshComments();
+        setupRating();
+        setupContinue();
     });
 </script>
 {% endblock %}

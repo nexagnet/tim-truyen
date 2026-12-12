@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Truyện Dịch Việt - Nền Tảng Đọc & Tải Tiểu Thuyết Tiên Hiệp{% endblock %}</title>
     <link rel="icon" type="image/png" href="/static/images/logo.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/static/images/icon-192.png">
+    <meta name="theme-color" content="#022c22">
     {% set page_description = meta_description if meta_description is defined and meta_description else "Đọc và tải tiểu thuyết Trung Quốc đã dịch sang tiếng Việt: tiên hiệp, huyền huyễn, đô thị, ngôn tình." %}
     <meta name="description" content="{{ page_description }}">
     {% if robots_noindex is defined and robots_noindex %}<meta name="robots" content="noindex,follow">{% endif %}
@@ -587,6 +590,11 @@
                 <a href="/the-loai" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
                     <i data-lucide="layout-grid" class="w-4 h-4 text-cyan-400"></i>
                     <span class="hidden md:inline">Thể loại</span>
+                </a>
+
+                <a href="/tu-truyen" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
+                    <i data-lucide="bookmark-check" class="w-4 h-4 text-rose-400"></i>
+                    <span class="hidden md:inline">Tủ truyện</span>
                 </a>
 
                 <!-- Header search: suggestions are built with textContent, never innerHTML -->
@@ -1312,6 +1320,8 @@
         async function handleUserLogout() {
             try {
                 await fetch('/api/user/logout', { method: 'POST' });
+                // Chapters cached for offline reading may carry this reader's name: drop them.
+                if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'clear' });
                 showToast('Đã đăng xuất thành công!', 'info');
                 setTimeout(() => window.location.reload(), 400);
             } catch (err) {

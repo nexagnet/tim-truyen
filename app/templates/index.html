@@ -4,6 +4,15 @@
 
 {% block content %}
 <div class="space-y-8">
+    <!-- Continue reading: filled from this device's history (and the synced account's) -->
+    <a id="continueStrip" href="#" class="hidden items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 hover:border-emerald-400/60 transition-colors">
+        <span class="min-w-0">
+            <span class="block text-[11px] uppercase tracking-wider text-emerald-400 font-mono">Đọc tiếp</span>
+            <span id="continueTitle" class="block font-bold text-slate-100 truncate"></span>
+            <span id="continueChapter" class="block text-xs text-slate-400"></span>
+        </span>
+        <span class="btn btn-primary btn-sm rounded-xl flex-shrink-0">Tiếp tục</span>
+    </a>
     <!-- Hero Banner (Cinematic, Modern, Irresistible Tea CTA) -->
     <div class="relative rounded-3xl bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-950 border border-emerald-500/30 p-6 sm:p-8 md:p-12 shadow-2xl shadow-emerald-950/40 overflow-hidden">
         <!-- Tinh Đồ Linh Thú: linh khí trôi, tinh vân, và Thanh Long / Chu Tước thay nhau tự vẽ -->
@@ -372,6 +381,21 @@
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
+    // Most recently read novel, from the history stored on this device.
+    (function showContinueStrip() {
+        const history = getReadingHistory();
+        const latest = Object.values(history)
+            .filter(e => e && Number.isSafeInteger(Number(e.novel_id)) && Number(e.novel_id) > 0 && Number(e.chapter_index) > 0)
+            .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+        if (!latest) return;
+        const strip = document.getElementById('continueStrip');
+        strip.href = '/truyen/truyen-' + Number(latest.novel_id) + '/chuong-' + Number(latest.chapter_index);
+        document.getElementById('continueTitle').textContent = latest.novel_title || ('Truyện #' + latest.novel_id);
+        document.getElementById('continueChapter').textContent = 'Chương ' + Number(latest.chapter_index) + (latest.chapter_title ? ': ' + latest.chapter_title : '');
+        strip.classList.remove('hidden');
+        strip.classList.add('flex');
+    })();
+
     let currentFilterCategory = 'all';
 
     function setFilterCategory(cat) {

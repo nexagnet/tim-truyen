@@ -42,6 +42,10 @@ class ResetRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
 
 
+class DigestRequest(BaseModel):
+    enabled: bool
+
+
 class ProfileRequest(BaseModel):
     display_name: str = Field(..., min_length=1, max_length=100)
     avatar: str = Field("🧙‍♂️", max_length=50)
@@ -273,7 +277,8 @@ async def account_page(request: Request):
             providers = (await db.scalars(select(UserIdentity.provider).where(UserIdentity.user_id == user.id))).all()
         context["account"] = {"username": user.username, "display_name": user.display_name or user.username,
                               "avatar": user.avatar, "email": user.email or "", "email_verified": bool(user.email_verified_at),
-                              "has_password": has_password(user), "google": "google" in providers}
+                              "has_password": has_password(user), "google": "google" in providers,
+                              "digest": bool(user.digest_enabled)}
     context.update(google_enabled=google_oauth.enabled(), mail_enabled=mailer.enabled(), avatars=AVATARS)
     response = templates.TemplateResponse(request=request, name="account.html", context=context)
     response.headers["Cache-Control"] = "private, no-store"
@@ -294,6 +299,21 @@ async def update_profile(payload: ProfileRequest, request: Request, user: User =
         owner.display_name, owner.avatar = name, avatar
         await db.commit()
     return {"success": True, "display_name": name, "avatar": avatar}
+
+
+@router.post("/api/user/digest")
+async def set_digest(payload: DigestRequest, request: Request, user: User = Depends(require_user)):
+    """Opt in or out of the weekly new-chapter email. Needs a verified address."""
+    check_origin(request)
+    async with AsyncSessionLocal() as db:
+        owner = await db.get(User, user.id)
+        if payload.enabled and owner.email_verified_at is None:
+            raise HTTPException(400, "Hãy thêm và xác minh email trước khi bật thư báo chương mới.")
+        if payload.enabled and not owner.digest_enabled:
+            owner.digest_sent_at = utcnow()  # only chapters translated from now on
+        owner.digest_enabled = payload.enabled
+        await db.commit()
+    return {"success": True, "enabled": payload.enabled}
 
 
 @router.post("/api/user/password/change")

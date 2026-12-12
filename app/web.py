@@ -44,6 +44,8 @@ templates = Jinja2Templates(
 
 def grouped(value):
     """Thousands separators: ranking columns are read as magnitudes."""
+    if isinstance(value, str) and not value.isdigit():
+        return value  # already formatted, e.g. an average rating
     try:
         return f"{int(value):,}".replace(",", ".")
     except (TypeError, ValueError):
