@@ -43,11 +43,13 @@ Trang công khai được xuất sẵn thành file và phát từ mạng Cloudfl
 1. Xuất trang (trên máy có chuỗi kết nối DB, không gọi mạng ngoài, không dịch, không tính lượt xem):
    `python -m scripts.export_static --out edge/dist --site-url https://ten-mien.com`
    Tối đa 19.000 file (giới hạn Free là 20.000 file/Worker): trang truyện của mọi truyện đã có chương dịch trước, rồi các chương của truyện đọc nhiều nhất. Phần còn lại do Render phục vụ.
-2. Sửa `ORIGIN` trong `edge/wrangler.jsonc` thành địa chỉ Render; tùy chọn `wrangler secret put ORIGIN_SECRET` (cùng giá trị `CLOUDFLARE_ORIGIN_SECRET` trên Render).
-3. `cd edge && npx wrangler deploy`, rồi gắn Worker vào tên miền (Workers & Pages → Settings → Domains & Routes).
+2. Cần làm xong phần trên trước: tên miền có bản ghi proxied (đám mây cam) trỏ về Render. Tùy chọn `wrangler secret put ORIGIN_SECRET` (cùng giá trị `CLOUDFLARE_ORIGIN_SECRET` trên Render).
+3. `cd edge && npx wrangler deploy`. Lệnh này gắn Worker vào *route* `tim-truyen.win/*` ghi trong `edge/wrangler.jsonc`, nên web dùng Worker ngay. Sau đó vào Workers & Pages → `truyen-edge` → Settings → Domains & Routes, đặt route thành **Fail open**: khi quá hạn mức ngày, yêu cầu đi thẳng tới Render thay vì báo lỗi 1027.
 
-Worker (`edge/src/worker.ts`): khách có cookie `tdv_session`/`tdv_user_session`, yêu cầu có query (`?page=2`), yêu cầu ghi, hoặc trang không có file tĩnh → chuyển sang Render; còn lại phát file tĩnh.
+Worker (`edge/src/worker.ts`): khách có cookie `tdv_session`/`tdv_user_session`, yêu cầu có query (`?page=2`), yêu cầu ghi, hoặc trang không có file tĩnh → chuyển tiếp tới Render; còn lại phát file tĩnh.
 
-**Đánh đổi:** mọi yêu cầu đi qua Worker nên dùng chung hạn mức 100.000 yêu cầu/ngày của gói Free (quá thì lỗi chứ không tính tiền). Trang tĩnh chỉ cập nhật khi xuất lại; chương mới dịch chưa hiện ở dạng tĩnh nhưng Render vẫn phục vụ được, vì Worker chuyển về origin khi không có file. Truyện cũ đổi nội dung thì phải xuất lại.
+**Dùng route, không dùng Custom Domain, và không fetch `*.onrender.com` từ Worker.** Fetch sang tên miền khác làm đổi `Host` (đăng nhập, bình luận bị 403) và thay `CF-Connecting-IP` bằng một địa chỉ chung cho mọi khách (cả web chung một hạn mức rate limit).
 
-**Chưa thử thật** (cần tài khoản Cloudflare): cấu hình `run_worker_first` + `html_handling: drop-trailing-slash` đúng như mô tả tài liệu, Worker chuyển tiếp `CF-Connecting-IP` tới Render, và độ trễ của Worker. Mã Worker chưa chạy trên Cloudflare; chỉ bộ xuất file có test.
+**Đánh đổi:** mọi yêu cầu đi qua Worker nên dùng chung hạn mức 100.000 yêu cầu/ngày của gói Free (không bao giờ tính tiền). Trang đã xuất chỉ đổi khi xuất và deploy lại: trang chủ, trang truyện, xếp hạng giữ nội dung cũ cho tới lúc đó, nên chương mới dịch chưa thấy trong mục lục dù Render đã có. Chương chưa xuất thì Render phục vụ. Lượt xem trên trang tĩnh không được đếm.
+
+**Chưa thử thật** (Worker chưa deploy): `run_worker_first` + `html_handling: drop-trailing-slash`, route chạy trước tên miền của Render, `CF-Connecting-IP` tới ứng dụng, và độ trễ của Worker.
