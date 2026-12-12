@@ -4,6 +4,8 @@ from xml.etree import ElementTree
 
 import pytest
 
+from app.urls import novel_path
+
 from app import auth, config
 
 SITEMAP_NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -64,7 +66,7 @@ async def test_without_trust_all_visitors_share_the_peer_limit(client, monkeypat
 @pytest.mark.asyncio
 async def test_anonymous_public_pages_are_edge_cacheable(client, sample_novel, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_CACHE_SECONDS", 600)
-    for path in ("/", f"/novel/{sample_novel.id}", f"/novel/{sample_novel.id}/chapter/1", "/the-loai", "/bang-xep-hang"):
+    for path in ("/", f"/truyen/truyen-thu-{sample_novel.id}", f"/truyen/truyen-thu-{sample_novel.id}/chuong-1", "/the-loai", "/bang-xep-hang"):
         response = await client.get(path)
         assert response.status_code == 200, path
         cache = response.headers["cache-control"]
@@ -74,14 +76,14 @@ async def test_anonymous_public_pages_are_edge_cacheable(client, sample_novel, m
 @pytest.mark.asyncio
 async def test_edge_cache_can_be_turned_off(client, sample_novel, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_CACHE_SECONDS", 0)
-    response = await client.get(f"/novel/{sample_novel.id}")
+    response = await client.get(f"/truyen/truyen-thu-{sample_novel.id}")
     assert "public" not in response.headers.get("cache-control", "")
 
 
 @pytest.mark.asyncio
 async def test_pages_with_a_session_cookie_are_never_shared(client, sample_novel):
     """A cached copy of a page rendered for a signed-in reader must never reach another visitor."""
-    response = await client.get(f"/novel/{sample_novel.id}", headers={"Cookie": f"{auth.USER_COOKIE_NAME}=whatever"})
+    response = await client.get(f"/truyen/truyen-thu-{sample_novel.id}", headers={"Cookie": f"{auth.USER_COOKIE_NAME}=whatever"})
     cache = response.headers["cache-control"]
     assert "private" in cache and "no-store" in cache
     assert "public" not in cache
@@ -120,12 +122,12 @@ async def test_sitemap_lists_only_translated_content(client, sample_novel, monke
     assert f"https://truyen.example.org/sitemap/novel/{sample_novel.id}.xml" in locs
 
     novels = ElementTree.fromstring((await client.get("/sitemap/novels.xml")).content)
-    assert [e.text for e in novels.findall("s:url/s:loc", SITEMAP_NS)] == [f"https://truyen.example.org/novel/{sample_novel.id}"]
+    assert [e.text for e in novels.findall("s:url/s:loc", SITEMAP_NS)] == [f"https://truyen.example.org/truyen/truyen-thu-{sample_novel.id}"]
 
     chapters = ElementTree.fromstring((await client.get(f"/sitemap/novel/{sample_novel.id}.xml")).content)
     urls = [e.text for e in chapters.findall("s:url/s:loc", SITEMAP_NS)]
     # chapter 2 is untranslated and must not be offered to search engines
-    assert urls == [f"https://truyen.example.org/novel/{sample_novel.id}/chapter/1"]
+    assert urls == [f"https://truyen.example.org/truyen/truyen-thu-{sample_novel.id}/chuong-1"]
 
 
 @pytest.mark.asyncio
@@ -150,8 +152,8 @@ async def test_sitemap_escapes_untrusted_values(client, sample_novel, monkeypatc
 @pytest.mark.asyncio
 async def test_untranslated_chapter_is_noindex_and_translated_is_not(client, sample_novel, monkeypatch):
     monkeypatch.setattr(config, "SITE_URL", "https://truyen.example.org")
-    translated = (await client.get(f"/novel/{sample_novel.id}/chapter/1")).text
-    pending = (await client.get(f"/novel/{sample_novel.id}/chapter/2")).text
+    translated = (await client.get(f"/truyen/truyen-thu-{sample_novel.id}/chuong-1")).text
+    pending = (await client.get(f"/truyen/truyen-thu-{sample_novel.id}/chuong-2")).text
     assert 'name="robots"' not in translated
     assert '<meta name="robots" content="noindex,follow">' in pending
 
@@ -159,8 +161,8 @@ async def test_untranslated_chapter_is_noindex_and_translated_is_not(client, sam
 @pytest.mark.asyncio
 async def test_pages_carry_canonical_and_social_metadata(client, sample_novel, monkeypatch):
     monkeypatch.setattr(config, "SITE_URL", "https://truyen.example.org")
-    html = (await client.get(f"/novel/{sample_novel.id}")).text
-    assert f'<link rel="canonical" href="https://truyen.example.org/novel/{sample_novel.id}">' in html
+    html = (await client.get(f"/truyen/truyen-thu-{sample_novel.id}")).text
+    assert f'<link rel="canonical" href="https://truyen.example.org/truyen/truyen-thu-{sample_novel.id}">' in html
     assert 'property="og:title"' in html and 'name="description"' in html
 
 
@@ -174,7 +176,7 @@ async def test_canonical_keeps_the_page_number_of_listings(client, sample_novel,
 @pytest.mark.asyncio
 async def test_no_canonical_without_a_configured_site_url(client, sample_novel, monkeypatch):
     monkeypatch.setattr(config, "SITE_URL", "")
-    assert 'rel="canonical"' not in (await client.get(f"/novel/{sample_novel.id}")).text
+    assert 'rel="canonical"' not in (await client.get(f"/truyen/truyen-thu-{sample_novel.id}")).text
 
 
 @pytest.mark.asyncio
@@ -185,6 +187,6 @@ async def test_untrusted_description_is_escaped_in_meta(client, db, monkeypatch)
                   description='"><script>alert(1)</script><b>đậm</b> mô tả')
     db.add(novel)
     await db.commit()
-    html = (await client.get(f"/novel/{novel.id}")).text
+    html = (await client.get(novel_path(novel))).text
     assert "<script>alert(1)</script>" not in html.split("</head>")[0]
     assert 'name="description" content="' in html

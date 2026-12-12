@@ -31,7 +31,7 @@
                         {{ novel.title_vi or novel.title }}
                     </h1>
                     <div class="flex flex-wrap gap-2">
-                        <a href="/novel/{{ novel.id }}" target="_blank" class="btn btn-xs btn-outline border-slate-700 text-slate-300 hover:text-emerald-400 rounded-xl gap-1.5 font-bold">
+                        <a href="{{ novel_url(novel) }}" target="_blank" class="btn btn-xs btn-outline border-slate-700 text-slate-300 hover:text-emerald-400 rounded-xl gap-1.5 font-bold">
                             <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Trang Độc Giả
                         </a>
                         <button onclick="document.getElementById('glossary_modal').showModal()" class="btn btn-xs bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 rounded-xl gap-1.5 font-bold">
@@ -187,7 +187,7 @@
                             {% endif %}
                         </td>
                         <td class="text-right">
-                            <a href="/novel/{{ novel.id }}/chapter/{{ chap.chapter_index }}" target="_blank" class="btn btn-ghost btn-xs text-emerald-400 hover:bg-emerald-500/10 rounded-lg">
+                            <a href="{{ chapter_url(novel, chap.chapter_index) }}" target="_blank" class="btn btn-ghost btn-xs text-emerald-400 hover:bg-emerald-500/10 rounded-lg">
                                 <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                             </a>
                         </td>
