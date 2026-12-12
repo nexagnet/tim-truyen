@@ -65,12 +65,14 @@
                 {% endif %}
             </div>
 
+            {% if show_raw_text %}
             <!-- Mode Switcher -->
             <div class="join bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/80 shadow-sm">
                 <button onclick="setViewMode('vi')" id="btnModeVi" class="btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3">Tiếng Việt</button>
                 <button onclick="setViewMode('bilingual')" id="btnModeBilingual" class="btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3">Song Ngữ</button>
                 <button onclick="setViewMode('raw')" id="btnModeRaw" class="btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3">Bản Gốc</button>
             </div>
+            {% endif %}
 
             <!-- Right Actions: Mời Trà mini + Typography Settings Dropdown -->
             <div class="flex items-center gap-1.5">
@@ -174,7 +176,7 @@
         <div id="notTranslatedBanner" class="p-5 bg-amber-950/80 border border-amber-500/40 rounded-2xl mb-6 space-y-3 text-center">
             <div class="flex items-center justify-center gap-2 text-amber-300 font-bold text-sm">
                 <i data-lucide="alert-circle" class="w-5 h-5"></i>
-                <span>Chương này đang hiển thị bản gốc (Raw tiếng Trung)</span>
+                <span>Chương này chưa có bản dịch</span>
             </div>
             <p class="text-xs text-amber-200/80 max-w-md mx-auto">
                 Chương chưa được dịch hoặc đang trong hàng đợi. Bạn có thể gửi yêu cầu để quản trị viên ưu tiên dịch.
@@ -196,7 +198,7 @@
                         <p class="reading-paragraph">{{ paragraph.strip() }}</p>
                         {% endif %}
                     {% endfor %}
-                {% elif chapter.content_raw %}
+                {% elif show_raw_text and chapter.content_raw %}
                     {% for paragraph in chapter.content_raw.split('
 ') %}
                         {% if paragraph.strip() %}
@@ -204,10 +206,11 @@
                         {% endif %}
                     {% endfor %}
                 {% else %}
-                    <p class="text-center py-12 opacity-50 italic">Nội dung chương đang được cập nhật...</p>
+                    <p class="text-center py-12 opacity-50 italic">Chương này chưa có bản dịch. Hãy bấm "Yêu cầu dịch chương" để quản trị viên ưu tiên dịch.</p>
                 {% endif %}
             </div>
 
+            {% if show_raw_text %}
             <!-- 2. Bilingual Mode (Song ngữ từng đoạn) -->
             <div id="viewModeBilingual" class="hidden space-y-6">
                 {% if chapter.content_vi and chapter.content_raw %}
@@ -243,6 +246,7 @@
                     <p class="text-center py-8 opacity-50 italic">Không tìm thấy bản gốc tiếng Trung.</p>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
 
         <!-- End of Chapter Tea Tribute Box (Quán Trà Đạo Hữu - Cuốn Hút & Tri Ân) -->
@@ -258,7 +262,7 @@
                     Quán Trà Đạo Hữu • Tiếp Sức Dịch Giả
                 </h3>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                    Đạo hữu vừa đọc xong <strong class="text-amber-400 font-mono">Chương {{ chapter.chapter_index }}</strong>. Nếu thấy bản dịch mượt mà và cuốn hút, hãy mời dịch giả một chén trà ấm nóng để tiếp thêm linh lực dịch bão chương nhé!
+                    Đạo hữu vừa đọc xong <strong class="text-amber-400 font-mono">Chương {{ chapter.chapter_index }}</strong>. {% if chapter.status == 'completed' %}Nếu thấy bản dịch mượt mà và cuốn hút{% else %}Nếu thấy bộ truyện đáng đọc{% endif %}, hãy mời dịch giả một chén trà ấm nóng để tiếp thêm linh lực dịch bão chương nhé!
                 </p>
             </div>
 
@@ -564,24 +568,29 @@
         applyPreferences();
     }
 
+    const RAW_ENABLED = {{ 'true' if show_raw_text else 'false' }};
+
     function setViewMode(mode, save = true) {
+        if (!RAW_ENABLED) mode = 'vi';
         document.getElementById('viewModeVi').classList.add('hidden');
-        document.getElementById('viewModeBilingual').classList.add('hidden');
-        document.getElementById('viewModeRaw').classList.add('hidden');
+        document.getElementById('viewModeBilingual')?.classList.add('hidden');
+        document.getElementById('viewModeRaw')?.classList.add('hidden');
 
         ['btnModeVi', 'btnModeBilingual', 'btnModeRaw'].forEach(id => {
             const btn = document.getElementById(id);
+            if (!btn) return;
             btn.className = 'btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3';
         });
 
         if (mode === 'vi') {
             document.getElementById('viewModeVi').classList.remove('hidden');
-            document.getElementById('btnModeVi').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
+            const viButton = document.getElementById('btnModeVi');
+            if (viButton) viButton.className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
         } else if (mode === 'bilingual') {
-            document.getElementById('viewModeBilingual').classList.remove('hidden');
+            document.getElementById('viewModeBilingual')?.classList.remove('hidden');
             document.getElementById('btnModeBilingual').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
         } else if (mode === 'raw') {
-            document.getElementById('viewModeRaw').classList.remove('hidden');
+            document.getElementById('viewModeRaw')?.classList.remove('hidden');
             document.getElementById('btnModeRaw').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
         }
 

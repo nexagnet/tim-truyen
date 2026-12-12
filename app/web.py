@@ -14,6 +14,10 @@ def identity_context(request):
     }
 
 
+def display_context(request):
+    return {"show_raw_text": config.SHOW_RAW_TEXT}
+
+
 def seo_context(request):
     """Canonical URL for the current page, or '' while no public site URL is configured.
 
@@ -32,7 +36,7 @@ def seo_context(request):
 
 templates = Jinja2Templates(
     directory=str(BASE_DIR / "app" / "templates"),
-    context_processors=[identity_context, seo_context],
+    context_processors=[identity_context, seo_context, display_context],
 )
 
 

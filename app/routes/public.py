@@ -430,6 +430,8 @@ async def download_novel_endpoint(
         raise HTTPException(422, "Định dạng không hợp lệ.")
     if start and end and end < start:
         raise HTTPException(422, "Dải chương không hợp lệ.")
+    if lang == "raw" and not config.SHOW_RAW_TEXT:
+        raise HTTPException(422, "Chỉ có thể tải bản dịch tiếng Việt.")
     if not request.app.state.rate_limiter.allow(f"download:{request.state.actor_key}", 5, 60):
         raise HTTPException(429, "Vui lòng chờ trước khi tải thêm.")
     novel = await db.get(Novel, novel_id)

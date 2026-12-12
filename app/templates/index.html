@@ -336,7 +336,7 @@
                 <label for="dlLang" class="text-xs font-bold text-slate-300">Ngôn ngữ:</label>
                 <select id="dlLang" class="select select-bordered select-sm bg-slate-800 text-slate-200">
                     <option value="vi">Tiếng Việt — chỉ chương đã dịch hoàn thành</option>
-                    <option value="raw">Nguyên tác — chỉ nội dung đã lưu</option>
+                    {% if show_raw_text %}<option value="raw">Nguyên tác — chỉ nội dung đã lưu</option>{% endif %}
                 </select>
                 <p class="text-xs text-slate-400">Nếu thiếu nội dung trong dải đã chọn, hệ thống sẽ thông báo thay vì trộn ngôn ngữ.</p>
                 <label class="text-xs font-bold text-slate-300">Định dạng file:</label>
