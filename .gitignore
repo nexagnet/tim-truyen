@@ -25,3 +25,8 @@ playwright-report/
 test-results/
 *.log
 .DS_Store
+
+# static export for Cloudflare
+edge/dist/
+edge/node_modules/
+edge/.wrangler/
