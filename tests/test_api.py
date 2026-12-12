@@ -27,7 +27,7 @@ async def test_admin_redirects_to_login(client):
 
 
 async def test_public_views_and_chapter_list(client, sample_novel):
-    for path in ["/", f"/novel/{sample_novel.id}", f"/novel/{sample_novel.id}/chapter/1"]:
+    for path in ["/", f"/truyen/truyen-thu-{sample_novel.id}", f"/truyen/truyen-thu-{sample_novel.id}/chuong-1"]:
         response = await client.get(path)
         assert response.status_code == 200
         assert 'href="/admin"' not in response.text

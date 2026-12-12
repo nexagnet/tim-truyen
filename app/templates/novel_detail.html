@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 
+{% set meta_description = (novel.description or '')|striptags|truncate(160, True, '…') %}
+{% set robots_noindex = novel.translated_chapters == 0 %}
+{% if novel.cover_url and novel.cover_url.startswith('https://') %}{% set og_image = novel.cover_url %}{% endif %}
 {% block title %}{{ novel.title_vi or novel.title }} - Truyện Dịch Việt{% endblock %}
 
 {% block content %}
@@ -74,11 +77,11 @@
                 <!-- Action Buttons -->
                 <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-2">
                     {% if first_translated %}
-                    <a href="/novel/{{ novel.id }}/chapter/{{ first_translated.chapter_index }}" class="btn btn-primary btn-sm rounded-2xl gap-2 font-bold shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all">
+                    <a href="{{ chapter_url(novel, first_translated.chapter_index) }}" class="btn btn-primary btn-sm rounded-2xl gap-2 font-bold shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all">
                         <i data-lucide="book-open" class="w-4 h-4"></i> Đọc Từ Đầu (Ch. {{ first_translated.chapter_index }})
                     </a>
                     {% elif chapters %}
-                    <a href="/novel/{{ novel.id }}/chapter/1" class="btn btn-primary btn-sm rounded-2xl gap-2 font-bold shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all">
+                    <a href="{{ chapter_url(novel, 1) }}" class="btn btn-primary btn-sm rounded-2xl gap-2 font-bold shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all">
                         <i data-lucide="book-open" class="w-4 h-4"></i> Đọc Chương 1
                     </a>
                     {% endif %}
@@ -216,7 +219,7 @@
             <!-- Chapter Items -->
             <div class="space-y-1 max-h-[520px] overflow-y-auto pr-1 flex flex-col" id="chaptersList">
                 {% for chap in chapters %}
-                <a href="/novel/{{ novel.id }}/chapter/{{ chap.chapter_index }}" class="chapter-item flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-800 text-xs transition-colors group" data-search="{{ chap.chapter_index }} {{ chap.chapter_title_vi or '' }} {{ chap.chapter_title_raw }}" data-index="{{ chap.chapter_index }}">
+                <a href="{{ chapter_url(novel, chap.chapter_index) }}" class="chapter-item flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-800 text-xs transition-colors group" data-search="{{ chap.chapter_index }} {{ chap.chapter_title_vi or '' }} {{ chap.chapter_title_raw }}" data-index="{{ chap.chapter_index }}">
                     <div class="flex items-center gap-2 min-w-0 flex-1">
                         <span class="font-mono text-slate-500 group-hover:text-emerald-400 w-9 text-right flex-shrink-0">{{ chap.chapter_index }}</span>
                         <span class="truncate {{ 'text-slate-200 font-medium' if chap.status == 'completed' else 'text-slate-400 italic' }}">

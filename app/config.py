@@ -52,6 +52,19 @@ CRAWLER_ALLOWED_HOSTS = tuple(host.strip().lower() for host in os.getenv(
     "CRAWLER_ALLOWED_HOSTS", "www.piaotia.com,piaotia.com,www.piaotian.com,piaotian.com,www.biquge.com,biquge.com"
 ).split(",") if host.strip())
 
+# Public origin used in canonical links, the sitemap and robots.txt. Leave empty
+# until the site has its own domain: pages then omit canonical tags instead of
+# advertising the throwaway *.onrender.com address to search engines.
+SITE_URL = os.getenv("SITE_URL", "").strip().rstrip("/")
+# Behind Cloudflare every visitor reaches the app from a Cloudflare address, so
+# the rate limiter must key on CF-Connecting-IP. Only honour that header when
+# told to, and prefer a shared secret (a Cloudflare Transform Rule adds
+# X-Origin-Verify) so a request that skips Cloudflare cannot forge it.
+TRUST_CLOUDFLARE = os.getenv("TRUST_CLOUDFLARE", "0").strip().lower() in ("1", "true", "yes")
+CLOUDFLARE_ORIGIN_SECRET = os.getenv("CLOUDFLARE_ORIGIN_SECRET", "")
+# How long a shared cache (Cloudflare) may keep an anonymous public page. 0 turns it off.
+PUBLIC_CACHE_SECONDS = integer("PUBLIC_CACHE_SECONDS", 300, 0, 86400)
+
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))).resolve()
 EXPORT_DIR = DATA_DIR / "exports"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -95,3 +108,5 @@ def validate_production() -> None:
         raise RuntimeError("Configure ADMIN_USERNAME and ADMIN_PASSWORD_HASH before production startup")
     if len(os.getenv("SESSION_SECRET", "")) < 32 or not SESSION_COOKIE_SECURE:
         raise RuntimeError("Production requires SESSION_SECRET (32+ characters) and secure session cookies")
+    if SITE_URL and not SITE_URL.startswith("https://"):
+        raise RuntimeError("SITE_URL must start with https:// in production")

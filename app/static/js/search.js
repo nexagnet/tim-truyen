@@ -19,7 +19,8 @@
 
     function row(item) {
         const link = ui.element('a', 'flex items-center gap-3 p-2.5 hover:bg-slate-800 transition-colors');
-        link.href = `/novel/${encodeURIComponent(item.id)}`;
+        link.href = typeof item.url === 'string' && item.url.startsWith('/truyen/')
+            ? item.url : `/novel/${encodeURIComponent(item.id)}`;
 
         const cover = ui.safeImageURL(item.cover_url || '');
         if (cover) {
