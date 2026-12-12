@@ -14,7 +14,7 @@ from sqlalchemy.orm import load_only
 from app import config
 from app.auth import check_origin, require_admin, require_user, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
-from app import comment_guard, turnstile
+from app import comment_guard, legal, turnstile
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelDailyView, NovelRating
 from app import catalog
 from app.search import semantic
@@ -54,7 +54,22 @@ def xml_document(root: str, entries: list[tuple[str, Optional[datetime.datetime]
     return Response(body, media_type="application/xml", headers={"Cache-Control": SITEMAP_CACHE})
 
 
-@router.get("/robots.txt", include_in_schema=False)
+def legal_page_view(page: str):
+    async def view(request: Request):
+        title, sections = legal.PAGES[page]
+        email = config.CONTACT_EMAIL or "(địa chỉ email liên hệ chưa được cấu hình)"
+        fill = lambda text: text.replace("{site}", config.SITE_NAME).replace("{email}", email)  # noqa: E731
+        return templates.TemplateResponse(request=request, name="legal.html", context={
+            "title": title, "sections": [(fill(heading), fill(body)) for heading, body in sections]})
+    return view
+
+
+# One explicit route per page (never a catch-all "/{page}", which would shadow every route added after it).
+for _slug in legal.PAGES:
+    router.add_api_route(f"/{_slug}", legal_page_view(_slug), methods=["GET"], response_class=HTMLResponse, include_in_schema=False)
+
+
+@router.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots_txt(request: Request):
     body = "\n".join([
         "User-agent: *",
@@ -69,16 +84,25 @@ async def robots_txt(request: Request):
     return Response(body, media_type="text/plain", headers={"Cache-Control": SITEMAP_CACHE})
 
 
-@router.get("/sitemap.xml", include_in_schema=False)
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     ids = (await db.execute(
         select(Novel.id).where(Novel.translated_chapters > 0).order_by(Novel.id).limit(MAX_SITEMAP_URLS - 1))).scalars().all()
-    entries = [(f"{base}/sitemap/novels.xml", None)] + [(f"{base}/sitemap/novel/{i}.xml", None) for i in ids]
+    entries = [(f"{base}/sitemap/pages.xml", None), (f"{base}/sitemap/novels.xml", None)] + [(f"{base}/sitemap/novel/{i}.xml", None) for i in ids]
     return xml_document("sitemapindex", entries, "sitemap")
 
 
-@router.get("/sitemap/novels.xml", include_in_schema=False)
+@router.api_route("/sitemap/pages.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def sitemap_pages(request: Request):
+    """Pages that exist whether or not anything is translated yet, so the index is never an empty shell."""
+    base = site_base(request)
+    paths = ["/", "/the-loai", "/bang-xep-hang"] + [f"/the-loai/{slug}" for slug, *_ in catalog.GENRES] \
+        + [f"/{slug}" for slug in legal.ORDER]
+    return xml_document("urlset", [(base + path, None) for path in paths], "url")
+
+
+@router.api_route("/sitemap/novels.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     rows = (await db.execute(
@@ -87,7 +111,7 @@ async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
     return xml_document("urlset", [(base + novel_path(row), row.updated_at) for row in rows], "url")
 
 
-@router.get("/sitemap/novel/{novel_id}.xml", include_in_schema=False)
+@router.api_route("/sitemap/novel/{novel_id}.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     novel = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi).where(Novel.id == novel_id))).first()
     if novel is None:
@@ -717,15 +741,25 @@ async def genre_index_view(request: Request, db: AsyncSession = Depends(get_db))
 
 @router.get("/the-loai/{slug}", response_class=HTMLResponse)
 async def genre_view(request: Request, slug: str, page: int = Query(1, ge=1, le=200),
-                     db: AsyncSession = Depends(get_db)):
+                     status: str = Query("", max_length=20), sort: str = Query("", max_length=20),
+                     translated: int = Query(0, ge=0, le=1), db: AsyncSession = Depends(get_db)):
     genre = catalog.BY_SLUG.get(slug)
     if genre is None:
         raise HTTPException(status_code=404, detail="Không có thể loại này.")
-    query = (select(Novel).where(Novel.category == slug)
-             .order_by(desc(Novel.view_count), desc(Novel.updated_at), Novel.id))
+    status = status if status in catalog.STATUS_LABELS else ""
+    sort = sort if sort in catalog.GENRE_SORTS else "doc-nhieu"
+    query = select(Novel).where(Novel.category == slug)
+    if status:
+        query = query.where(Novel.source_status == status)
+    if translated:
+        query = query.where(Novel.translated_chapters > 0)
+    query = query.order_by(*catalog.GENRE_SORTS[sort][1], Novel.id)
     novels, total = await paginate(db, query, page)
+    options = "".join(f"&{key}={value}" for key, value in (("status", status), ("sort", sort if sort != "doc-nhieu" else ""),
+                                                          ("translated", translated or "")) if value)
     return templates.TemplateResponse(request=request, name="genre.html", context=library_context(
-        novels=novels, total=total, page=page, page_size=PAGE_SIZE, genre=genre))
+        novels=novels, total=total, page=page, page_size=PAGE_SIZE, genre=genre,
+        status=status, sort=sort, translated=translated, sorts=catalog.GENRE_SORTS, filter_query=options))
 
 
 @router.get("/api/novels/search")

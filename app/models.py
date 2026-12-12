@@ -12,6 +12,10 @@ class Novel(Base):
     title_vi = Column(String(255), nullable=True)
     author = Column(String(255), nullable=True)
     description = Column(Text, nullable=True)
+    # Vietnamese synopsis (written by scripts/vietnamize.py); the page prefers it over the source's Chinese text.
+    description_vi = Column(Text, nullable=True)
+    # Accent-free title/author text that search matches against; kept in step by the listeners below.
+    search_text = Column(Text, nullable=True)
     cover_url = Column(String(500), nullable=True)
     source_url = Column(String(500), nullable=False)
     source_name = Column(String(100), default="piaotia")
@@ -277,3 +281,13 @@ class NovelRating(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     stars = Column(Integer, nullable=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+from sqlalchemy import event  # noqa: E402
+from app.textfold import search_text as _search_text  # noqa: E402
+
+
+@event.listens_for(Novel, "before_insert")
+@event.listens_for(Novel, "before_update")
+def _refresh_search_text(mapper, connection, target):
+    target.search_text = _search_text(target.title_vi, target.title, target.author)

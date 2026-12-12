@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% set meta_description = (novel.description or '')|striptags|truncate(160, True, '…') %}
+{% set meta_description = (novel.description_vi or novel.description or '')|striptags|truncate(160, True, '…') %}
 {% set robots_noindex = novel.translated_chapters == 0 %}
 {% if novel.cover_url and novel.cover_url.startswith('https://') %}{% set og_image = novel.cover_url %}{% endif %}
 {% block title %}{{ novel.title_vi or novel.title }} - Truyện Dịch Việt{% endblock %}
@@ -144,7 +144,7 @@
                     Giới Thiệu Tác Phẩm
                 </h3>
                 <div class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line text-justify space-y-3">
-                    {{ novel.description or 'Tiểu thuyết tiên hiệp huyền huyễn đặc sắc, hành trình tu chân ly kỳ và hấp dẫn.' }}
+                    {{ novel.description_vi or novel.description or 'Tiểu thuyết tiên hiệp huyền huyễn đặc sắc, hành trình tu chân ly kỳ và hấp dẫn.' }}
                 </div>
             </div>
 

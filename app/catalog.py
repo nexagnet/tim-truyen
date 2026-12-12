@@ -9,6 +9,7 @@ import datetime
 from sqlalchemy import desc, func, nullslast, or_, select
 
 from app.models import Novel, NovelDailyView
+from app.textfold import fold_text
 
 # (slug, source booksort code, source label, Vietnamese label)
 GENRES = (
@@ -55,6 +56,13 @@ VI_ORDERINGS = {
     "danh-gia": ("Đánh giá cao nhất", None),
 }
 
+# Orderings offered on a genre page (label, ORDER BY terms).
+GENRE_SORTS = {
+    "doc-nhieu": ("Đọc nhiều", (desc(Novel.view_count), desc(Novel.updated_at))),
+    "moi-cap-nhat": ("Mới cập nhật", (desc(Novel.updated_at),)),
+    "nhieu-chuong-dich": ("Nhiều chương dịch", (desc(Novel.translated_chapters), desc(Novel.updated_at))),
+}
+
 WINDOWS = {"7-ngay": 7, "30-ngay": 30}
 # Bayesian average: a novel with one 5-star vote must not outrank one with fifty 4.8s.
 PRIOR_STARS, PRIOR_WEIGHT = 3.5, 5
@@ -98,7 +106,7 @@ def ranked_query(board, key, today=None):
 
 
 def search_filter(term):
-    """Match the Vietnamese title, the source title, or the author.
+    """Match the Vietnamese title, the source title, or the author, with or without accents.
 
     LIKE wildcards are escaped: a reader searching "100%" means the characters,
     not "anything", and an unescaped _ silently matches any single character.
@@ -107,6 +115,11 @@ def search_filter(term):
     for character in (LIKE_ESCAPE, "%", "_"):
         escaped = escaped.replace(character, LIKE_ESCAPE + character)
     pattern = f"%{escaped}%"
+    folded = fold_text(term)
+    for character in (LIKE_ESCAPE, "%", "_"):
+        folded = folded.replace(character, LIKE_ESCAPE + character)
     return or_(Novel.title.ilike(pattern, escape=LIKE_ESCAPE),
                Novel.title_vi.ilike(pattern, escape=LIKE_ESCAPE),
-               Novel.author.ilike(pattern, escape=LIKE_ESCAPE))
+               Novel.author.ilike(pattern, escape=LIKE_ESCAPE),
+               # Accent-free match: "pham nhan" finds "Phàm Nhân Tu Tiên".
+               Novel.search_text.like(f"%{folded}%", escape=LIKE_ESCAPE))

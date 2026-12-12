@@ -22,7 +22,7 @@ def book_jsonld(novel, base: str) -> dict:
         data["alternateName"] = novel.title
     if novel.author:
         data["author"] = {"@type": "Person", "name": novel.author}
-    description = (novel.description or "").strip()
+    description = (getattr(novel, "description_vi", None) or novel.description or "").strip()
     if description:
         data["description"] = description[:500]
     cover = novel.cover_url or ""

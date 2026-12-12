@@ -131,6 +131,8 @@ async def migrate_novels(connection) -> None:
         "source_monthly_recommends": "INTEGER",
         "source_word_count": "INTEGER",
         "source_stats_at": "TIMESTAMP",
+        "description_vi": "TEXT",
+        "search_text": "TEXT",
         "rating_sum": "INTEGER NOT NULL DEFAULT 0",
         "rating_count": "INTEGER NOT NULL DEFAULT 0",
     }
@@ -190,6 +192,20 @@ async def migrate_accounts(connection) -> None:
             await connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
 
 
+async def backfill_search_text() -> None:
+    """Give novels saved before search_text existed their accent-free search column."""
+    from sqlalchemy import select, update
+    from app.models import Novel
+    from app.textfold import search_text
+    async with AsyncSessionLocal() as db:
+        rows = (await db.execute(select(Novel.id, Novel.title_vi, Novel.title, Novel.author).where(Novel.search_text.is_(None)))).all()
+        for row in rows:
+            await db.execute(update(Novel).where(Novel.id == row.id).values(search_text=search_text(row.title_vi, row.title, row.author)))
+        if rows:
+            await db.commit()
+            logger.info("Backfilled search_text for %d novels", len(rows))
+
+
 async def backfill_work_keys() -> None:
     """Fingerprint novels imported before work_key existed."""
     from sqlalchemy import select, update
@@ -233,3 +249,4 @@ async def init_db():
             await migrate_accounts(connection)
             await connection.run_sync(Base.metadata.create_all)
     await backfill_work_keys()
+    await backfill_search_text()
