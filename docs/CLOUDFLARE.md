@@ -35,3 +35,19 @@ Mục tiêu: người đọc truyện (hầu hết là khách ẩn danh) đượ
 - Truyện: `/truyen/{slug}-{id}`; chương: `/truyen/{slug}-{id}/chuong-{n}`. Số `id` là khóa thật, `slug` chỉ để đẹp và cho công cụ tìm kiếm: sai hoặc cũ slug thì tự chuyển 301 về slug hiện tại (đổi tên truyện không làm hỏng liên kết).
 - Địa chỉ cũ `/novel/{id}` và `/novel/{id}/chapter/{n}` chuyển 301 sang địa chỉ mới, giữ nguyên `?page=`. Xuất file vẫn ở `/novel/{id}/export/...`.
 - Mỗi trang truyện có JSON-LD `Book` và `BreadcrumbList`; trang chương có `BreadcrumbList`. Dữ liệu cào được thoát `<`, `>`, `&` nên không thể đóng thẻ `<script>`.
+
+## Trang tĩnh trên Workers Static Assets (P2)
+
+Trang công khai được xuất sẵn thành file và phát từ mạng Cloudflare; Render chỉ còn nhận trang chưa xuất, tìm kiếm, đăng nhập và mọi thao tác ghi. Gói Free, không R2, không Workers Paid.
+
+1. Xuất trang (trên máy có chuỗi kết nối DB, không gọi mạng ngoài, không dịch, không tính lượt xem):
+   `python -m scripts.export_static --out edge/dist --site-url https://ten-mien.com`
+   Tối đa 19.000 file (giới hạn Free là 20.000 file/Worker): trang truyện của mọi truyện đã có chương dịch trước, rồi các chương của truyện đọc nhiều nhất. Phần còn lại do Render phục vụ.
+2. Sửa `ORIGIN` trong `edge/wrangler.jsonc` thành địa chỉ Render; tùy chọn `wrangler secret put ORIGIN_SECRET` (cùng giá trị `CLOUDFLARE_ORIGIN_SECRET` trên Render).
+3. `cd edge && npx wrangler deploy`, rồi gắn Worker vào tên miền (Workers & Pages → Settings → Domains & Routes).
+
+Worker (`edge/src/worker.ts`): khách có cookie `tdv_session`/`tdv_user_session`, yêu cầu có query (`?page=2`), yêu cầu ghi, hoặc trang không có file tĩnh → chuyển sang Render; còn lại phát file tĩnh.
+
+**Đánh đổi:** mọi yêu cầu đi qua Worker nên dùng chung hạn mức 100.000 yêu cầu/ngày của gói Free (quá thì lỗi chứ không tính tiền). Trang tĩnh chỉ cập nhật khi xuất lại; chương mới dịch chưa hiện ở dạng tĩnh nhưng Render vẫn phục vụ được, vì Worker chuyển về origin khi không có file. Truyện cũ đổi nội dung thì phải xuất lại.
+
+**Chưa thử thật** (cần tài khoản Cloudflare): cấu hình `run_worker_first` + `html_handling: drop-trailing-slash` đúng như mô tả tài liệu, Worker chuyển tiếp `CF-Connecting-IP` tới Render, và độ trễ của Worker. Mã Worker chưa chạy trên Cloudflare; chỉ bộ xuất file có test.
