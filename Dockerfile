@@ -25,6 +25,10 @@ COPY --chown=app:app app ./app
 COPY --chown=app:app --from=assets /build/app/static ./app/static
 COPY --chown=app:app scripts/backup_sqlite.py ./scripts/backup_sqlite.py
 USER 10001:10001
+# The commit this image was built from, reported by /health/live. Set last so a new
+# commit only rebuilds this one layer. Render sets RENDER_GIT_COMMIT itself.
+ARG RELEASE_SHA=""
+ENV RELEASE_SHA=${RELEASE_SHA}
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4).read()"]

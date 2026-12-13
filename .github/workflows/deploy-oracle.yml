@@ -1,7 +1,15 @@
 name: Deploy approved Oracle release
 
+# Manual: Run workflow with a commit whose image the CI run published. Automatic: the
+# "Deploy production" workflow calls this one after CI passes when ENABLE_ORACLE_CD=true.
 on:
   workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full 40-character commit SHA whose verified GHCR image already exists
+        required: true
+        type: string
+  workflow_call:
     inputs:
       release_sha:
         description: Full 40-character commit SHA whose verified GHCR image already exists
@@ -11,15 +19,17 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: oracle-production
-  cancel-in-progress: false
-
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    # Only from the default branch (this repository's is master; the old check named
+    # main, so the job could never run here).
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     environment: oracle-production
+    # Job-level so it also holds when another workflow calls this one.
+    concurrency:
+      group: oracle-production
+      cancel-in-progress: false
     steps:
       - name: Deploy immutable image through verified SSH host
         shell: bash
@@ -47,3 +57,19 @@ jobs:
           ssh -i "$key_file" -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o "UserKnownHostsFile=$hosts_file" "$SSH_USER@$SSH_HOST" \
             "cd /opt/truyen && bash scripts/deploy_oracle.sh '$image'"
+      - uses: actions/checkout@v4
+        if: vars.ORACLE_PUBLIC_URL != ''
+      - name: Check the public site serves this release
+        if: vars.ORACLE_PUBLIC_URL != ''
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          SITE_URL: ${{ vars.ORACLE_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          live="$(python3 scripts/render_release.py live-release --site "$SITE_URL")"
+          if [[ "$live" != "release=${RELEASE_SHA:0:12}" ]]; then
+            echo "::error::$SITE_URL reports '${live#release=}', expected ${RELEASE_SHA:0:12}."
+            exit 1
+          fi
+          echo "Oracle: $SITE_URL serves ${RELEASE_SHA:0:12}." >> "$GITHUB_STEP_SUMMARY"

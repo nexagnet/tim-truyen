@@ -52,6 +52,9 @@ docker compose logs -f worker
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
 | `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
+| `.github/workflows/deploy.yml` | CD: sau khi CI của push master xanh, sao lưu Neon rồi deploy Render đúng commit, kiểm tra và tự rollback |
+| `scripts/render_release.py` | Gọi Render deploy hook, chờ `/health/live` báo commit, kiểm tra công khai, rollback |
+| `scripts/neon_predeploy_branch.py` | Tạo nhánh Neon `predeploy-…` trước mỗi deploy, chỉ dọn nhánh do nó tạo |
 
 ## Ràng buộc bất biến
 
@@ -76,6 +79,8 @@ Vi phạm những điều này sẽ gây hỏng thật, không phải chuyện p
 **Render không cào được truyện.** Nguồn dùng Cloudflare và thử thách IP của trung tâm dữ liệu; không header hay retry nào vượt qua (`SourceChallenged` trong `crawler/security.py`). Máy ở nhà thì không bị chặn. Vì thế `RUN_EMBEDDED_WORKER=0` trên Render — nếu để `1`, khi PC tắt Render sẽ giành lease và lấp hàng đợi bằng lỗi.
 
 **Chuỗi kết nối Neon có `channel_binding=require`.** asyncpg không nhận tham số libpq này. `normalize_database_url()` chỉ giữ lại keyword asyncpg hiểu. Đừng "đơn giản hoá" hàm này về `str.replace`.
+
+**Merge vào master là lên web thật** khi `ENABLE_RENDER_CD=true` (xem `docs/CI_CD.md`). `/health/live` trả trường `release` (commit đang chạy); workflow deploy dựa vào nó, đừng đổi tên hay bỏ.
 
 **Template được nướng vào image.** `docker compose restart` **không** nạp thay đổi template. Phải `docker compose build` lại.
 

@@ -6,6 +6,11 @@ services:
     plan: free
     region: singapore
     healthCheckPath: /health/live
+    # Deploys come from GitHub Actions (.github/workflows/deploy.yml) after CI passes
+    # and after a Neon backup branch, through the service's deploy hook. Set Auto-Deploy
+    # to Off in the dashboard so Render does not also deploy each commit before CI. If
+    # this service is managed by this Blueprint, `autoDeployTrigger: "off"` here does the
+    # same; it is not set here because it would stop deploys before the hook is wired up.
     envVars:
       - key: APP_ENV
         value: production

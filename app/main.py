@@ -154,9 +154,14 @@ async def internal_error(request, error):
     return JSONResponse({"detail": "Không thể hoàn tất yêu cầu. Vui lòng thử lại sau."}, status_code=500)
 
 
+# Health answers must never come from a cache: the deploy workflow reads them to see
+# which release is serving and whether it can reach the database.
+NO_STORE = {"Cache-Control": "no-store"}
+
+
 @app.get("/health/live")
 async def liveness():
-    return {"status": "ok"}
+    return JSONResponse({"status": "ok", "release": config.RELEASE_SHA[:12] or None}, headers=NO_STORE)
 
 
 @app.get("/health/ready")
@@ -164,6 +169,6 @@ async def readiness():
     try:
         async with AsyncSessionLocal() as db:
             await db.execute(text("SELECT id FROM novels LIMIT 1"))
-        return {"status": "ready"}
+        return JSONResponse({"status": "ready"}, headers=NO_STORE)
     except Exception:
-        return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "unavailable"}, status_code=503, headers=NO_STORE)
