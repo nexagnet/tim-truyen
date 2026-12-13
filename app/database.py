@@ -135,6 +135,12 @@ async def migrate_novels(connection) -> None:
         "search_text": "TEXT",
         "rating_sum": "INTEGER NOT NULL DEFAULT 0",
         "rating_count": "INTEGER NOT NULL DEFAULT 0",
+        # Copyright management (app/rights.py): every existing novel starts "unknown" and public,
+        # so deploying this changes nothing a reader sees until an admin acts.
+        "rights_status": "VARCHAR(20) NOT NULL DEFAULT 'unknown'",
+        "visibility": "VARCHAR(10) NOT NULL DEFAULT 'public'",
+        "visibility_changed_at": "TIMESTAMP",
+        "takedown_batch_id": "INTEGER",
     }
     for name, definition in additions.items():
         if name not in columns:

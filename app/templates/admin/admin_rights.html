@@ -1,0 +1,561 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Bản quyền - Truyện Dịch Việt{% endblock %}
+
+{% block content %}
+<div class="space-y-5" id="rightsPage">
+    <div class="glass-card p-6 rounded-3xl border border-slate-800">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-black text-slate-100">Quản lý bản quyền</h1>
+                <p class="text-xs text-slate-400 leading-relaxed mt-1 max-w-3xl">
+                    Mỗi truyện có một tình trạng bản quyền và một chế độ hiển thị. Nút gỡ bên dưới ẩn cùng lúc mọi truyện
+                    chưa đủ quyền. Gỡ không xoá chương, bản dịch hay bình luận; mỗi đợt gỡ đều khôi phục lại được bằng một nút.
+                </p>
+            </div>
+            <a href="/api/admin/rights/export.csv" class="btn btn-sm btn-ghost border border-slate-700">Tải sổ bản quyền (CSV)</a>
+        </div>
+        <div id="rightsTiles" class="grid grid-cols-2 md:grid-cols-6 gap-3 mt-4"></div>
+        <div id="rightsExpiring" class="mt-3 hidden rounded-2xl border border-amber-500/40 bg-amber-950/40 p-3 text-xs text-amber-100"></div>
+    </div>
+
+    <!-- One-press takedown -->
+    <div class="glass-card p-6 rounded-3xl border border-rose-900/60">
+        <h2 class="text-lg font-black text-rose-200">Gỡ mọi truyện chưa đủ quyền</h2>
+        <p class="text-xs text-slate-400 mt-1">Bước 1: chọn nhóm và cách gỡ, bấm "Xem trước". Bước 2: kiểm con số, gõ chữ
+            <b class="text-rose-300">{{ takedown_word }}</b> và bấm nút đỏ.</p>
+        <div class="grid md:grid-cols-2 gap-4 mt-4">
+            <fieldset class="space-y-1">
+                <legend class="text-xs font-bold text-slate-300 mb-1">Gỡ truyện có tình trạng</legend>
+                {% for key, label, help_text in statuses %}{% if key in not_enough %}
+                <label class="flex items-start gap-2 text-sm text-slate-200">
+                    <input type="checkbox" class="checkbox checkbox-xs mt-1" name="takedownStatus" value="{{ key }}" checked>
+                    <span>{{ label }} <span class="text-[11px] text-slate-500">· {{ help_text }}</span></span>
+                </label>
+                {% endif %}{% endfor %}
+            </fieldset>
+            <fieldset class="space-y-1">
+                <legend class="text-xs font-bold text-slate-300 mb-1">Cách gỡ</legend>
+                <label class="flex items-start gap-2 text-sm text-slate-200">
+                    <input type="radio" class="radio radio-xs mt-1" name="takedownMode" value="hidden" checked>
+                    <span>Ẩn hẳn <span class="text-[11px] text-slate-500">· mọi trang và API trả 410, rút khỏi tìm kiếm, xếp hạng, sitemap</span></span>
+                </label>
+                <label class="flex items-start gap-2 text-sm text-slate-200">
+                    <input type="radio" class="radio radio-xs mt-1" name="takedownMode" value="info">
+                    <span>Chỉ giữ trang thông tin <span class="text-[11px] text-slate-500">· tên, tác giả, giới thiệu và link nguồn chính thức; không còn chương nào</span></span>
+                </label>
+                <button type="button" id="takedownPreviewBtn" class="btn btn-sm btn-outline mt-3">Xem trước</button>
+            </fieldset>
+        </div>
+        <div id="takedownPreview" class="hidden mt-4 rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
+            <div id="takedownCounts" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+            <div class="text-xs text-slate-400">Truyện xem nhiều nhất trong nhóm sẽ gỡ:</div>
+            <ul id="takedownSample" class="text-sm text-slate-200 space-y-0.5 max-h-56 overflow-y-auto"></ul>
+            <div class="flex flex-wrap items-end gap-2 pt-2 border-t border-slate-800">
+                <label class="text-xs text-slate-300">Gõ <b>{{ takedown_word }}</b> để xác nhận
+                    <input id="takedownWord" class="input input-sm input-bordered block w-28 mt-1" autocomplete="off" maxlength="20">
+                </label>
+                <label class="text-xs text-slate-300 flex-1 min-w-48">Ghi chú (tuỳ chọn)
+                    <input id="takedownNote" class="input input-sm input-bordered block w-full mt-1" maxlength="255" placeholder="Ví dụ: chuẩn bị chuyển sang truyện tự sáng tác">
+                </label>
+                <button type="button" id="takedownConfirmBtn" class="btn btn-sm bg-rose-600 hover:bg-rose-500 border-0 text-white" disabled>Gỡ</button>
+            </div>
+        </div>
+        <div id="takedownLast" class="mt-4 text-xs text-slate-300"></div>
+        <p class="mt-3 text-[11px] text-slate-500">Trang web đổi ngay sau khi gỡ. Bộ nhớ đệm Cloudflare được xoá tự động nếu đã cấu hình
+            CLOUDFLARE_ZONE_ID và CLOUDFLARE_API_TOKEN; nếu không, bản cũ tự hết sau tối đa 1 giờ. Nếu đang phát bản tĩnh trên
+            Cloudflare Workers, chạy lại xuất tĩnh và triển khai (xem docs/RIGHTS.md).</p>
+    </div>
+
+    <!-- Strict mode -->
+    <div class="glass-card p-5 rounded-3xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-base font-black text-slate-100">Chế độ chặt</h2>
+            <p class="text-xs text-slate-400 mt-1 max-w-3xl">Khi bật, truyện mới nạp (tự động hoặc bằng tay) bắt đầu ở trạng thái ẩn,
+                chỉ hiện sau khi bạn ghi nhận bản quyền và bấm "Hiện đủ". Truyện đang có không bị ảnh hưởng.</p>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-slate-200">
+            <input type="checkbox" id="strictToggle" class="toggle toggle-sm toggle-warning">
+            <span id="strictLabel">Đang tắt</span>
+        </label>
+    </div>
+
+    <!-- Register -->
+    <div class="glass-card p-6 rounded-3xl border border-slate-800 space-y-3">
+        <div class="flex flex-wrap items-end gap-2">
+            <h2 class="text-lg font-black text-slate-100 mr-auto">Sổ bản quyền</h2>
+            <select id="filterStatus" class="select select-sm select-bordered">
+                <option value="">Mọi tình trạng</option>
+                <option value="not_enough">Chưa đủ quyền (tất cả)</option>
+                {% for key, label, _ in statuses %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+            <select id="filterVisibility" class="select select-sm select-bordered">
+                <option value="">Mọi chế độ hiện</option>
+                {% for key, label in visibilities.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+            <input id="filterQuery" type="search" maxlength="100" class="input input-sm input-bordered w-48" placeholder="Tên truyện, tác giả">
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+            <span id="selectedCount">Đã chọn 0</span>
+            <select id="bulkStatus" class="select select-xs select-bordered">
+                {% for key, label, _ in statuses %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+            <button type="button" id="bulkApply" class="btn btn-xs btn-outline" disabled>Đặt tình trạng cho truyện đã chọn</button>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="table table-sm">
+                <thead><tr class="text-slate-400">
+                    <th><input type="checkbox" id="selectAll" class="checkbox checkbox-xs" aria-label="Chọn cả trang"></th>
+                    <th>Truyện</th><th>Tình trạng</th><th>Hiển thị</th><th class="text-right">Đã dịch</th><th class="text-right">Lượt xem</th><th></th>
+                </tr></thead>
+                <tbody id="rightsRows"></tbody>
+            </table>
+        </div>
+        <div class="flex gap-2 items-center">
+            <button type="button" id="rightsPrev" class="btn btn-xs btn-ghost">Trang trước</button>
+            <span id="rightsPageLabel" class="text-xs text-slate-400"></span>
+            <button type="button" id="rightsNext" class="btn btn-xs btn-ghost">Trang sau</button>
+        </div>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-5">
+        <div class="glass-card p-6 rounded-3xl border border-slate-800 space-y-3">
+            <h2 class="text-lg font-black text-slate-100">Khiếu nại bản quyền</h2>
+            <p class="text-xs text-slate-400">Gửi qua trang công khai /ban-quyen. Khiếu nại không tự ẩn truyện: nó đánh dấu truyện "Đang bị khiếu nại"; bạn chấp nhận thì truyện bị gỡ ngay.</p>
+            <div id="claimFilters" class="flex gap-2"></div>
+            <div id="claimList" class="space-y-3"></div>
+        </div>
+        <div class="glass-card p-6 rounded-3xl border border-slate-800 space-y-3">
+            <h2 class="text-lg font-black text-slate-100">Các đợt gỡ</h2>
+            <div id="batchList" class="space-y-2"></div>
+            <h2 class="text-lg font-black text-slate-100 pt-3">Nhật ký gần đây</h2>
+            <ul id="historyList" class="text-xs text-slate-300 space-y-1 max-h-80 overflow-y-auto"></ul>
+        </div>
+    </div>
+</div>
+
+<!-- Editor for one work -->
+<dialog id="rightsEditor" class="modal">
+    <div class="modal-box max-w-3xl bg-slate-900 border border-slate-700">
+        <h3 id="editorTitle" class="font-black text-lg text-slate-100"></h3>
+        <div id="editorMeta" class="text-xs text-slate-400 mt-1"></div>
+        <form id="editorForm" class="grid md:grid-cols-2 gap-3 mt-4 text-xs text-slate-300">
+            <label>Tình trạng
+                <select name="status" class="select select-sm select-bordered w-full mt-1">
+                    {% for key, label, _ in statuses %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Phạm vi được phép
+                <select name="scope" class="select select-sm select-bordered w-full mt-1">
+                    {% for key, label in scopes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Bên cấp quyền <input name="grantor" maxlength="255" class="input input-sm input-bordered w-full mt-1" placeholder="Tác giả, nhà xuất bản, nhóm dịch"></label>
+            <label>Liên hệ bên cấp quyền <input name="grantor_contact" maxlength="255" class="input input-sm input-bordered w-full mt-1"></label>
+            <label>Số hợp đồng / mã thư <input name="agreement_ref" maxlength="255" class="input input-sm input-bordered w-full mt-1"></label>
+            <label>Lãnh thổ <input name="territory" maxlength="100" class="input input-sm input-bordered w-full mt-1" placeholder="Việt Nam"></label>
+            <label>Từ ngày <input name="starts_on" type="date" class="input input-sm input-bordered w-full mt-1"></label>
+            <label>Đến ngày <input name="expires_on" type="date" class="input input-sm input-bordered w-full mt-1"></label>
+            <label>Khi hết hạn
+                <select name="on_expiry" class="select select-sm select-bordered w-full mt-1">
+                    <option value="hidden">Ẩn hẳn</option>
+                    <option value="info">Chỉ giữ trang thông tin</option>
+                </select>
+            </label>
+            <label>Link bản chính thức (hiện cho độc giả) <input name="official_url" maxlength="500" class="input input-sm input-bordered w-full mt-1" placeholder="https://"></label>
+            <label class="md:col-span-2">Link bằng chứng (thư, hợp đồng trên Drive...) <input name="evidence_url" maxlength="500" class="input input-sm input-bordered w-full mt-1" placeholder="https://"></label>
+            <label class="md:col-span-2">Ghi chú <textarea name="note" maxlength="4000" rows="3" class="textarea textarea-bordered w-full mt-1"></textarea></label>
+            <div class="md:col-span-2 flex justify-end gap-2">
+                <button type="button" class="btn btn-sm btn-ghost" data-close-editor>Đóng</button>
+                <button type="submit" class="btn btn-sm btn-primary">Lưu bản quyền</button>
+            </div>
+        </form>
+        <div class="mt-4 border-t border-slate-800 pt-3">
+            <div class="text-xs font-bold text-slate-300 mb-2">Hiển thị cho độc giả</div>
+            <div id="editorVisibility" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div class="mt-4 border-t border-slate-800 pt-3">
+            <div class="text-xs font-bold text-slate-300 mb-2">Lịch sử</div>
+            <ul id="editorHistory" class="text-xs text-slate-400 space-y-1 max-h-48 overflow-y-auto"></ul>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>đóng</button></form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    // Tên truyện, tác giả, khiếu nại là dữ liệu không tin cậy: chỉ dùng textContent.
+    const el = (tag, className, text) => ui.element(tag, className || '', text === undefined ? null : text);
+    const $ = id => document.getElementById(id);
+    const optionLabels = select => Object.fromEntries([...select.options].map(o => [o.value, o.textContent]));
+    const STATUS = optionLabels(document.querySelector('#editorForm select[name=status]'));
+    const VISIBILITY = optionLabels($('filterVisibility'));
+    const ENOUGH = new Set(['permission', 'licensed', 'partner', 'public_domain', 'original']);
+    const WORD = '{{ takedown_word }}';
+    const ACTIONS = {status: 'Đổi tình trạng', visibility: 'Đổi hiển thị', takedown: 'Gỡ', restore: 'Khôi phục',
+                     expire: 'Hết hạn', claim: 'Khiếu nại', policy: 'Chế độ chặt'};
+    let page = 1;
+    let selected = new Set();
+    let preview = null;
+    let editing = null;
+
+    async function api(url, options) {
+        const response = await fetch(url, options);
+        let data = null;
+        try { data = await response.json(); } catch { data = null; }
+        if (!response.ok) throw new Error((data && (data.detail || data.message)) || 'Không thực hiện được.');
+        return data;
+    }
+    const send = (url, method, body) => api(url, {method, headers: {'Content-Type': 'application/json'},
+                                                  body: body === undefined ? undefined : JSON.stringify(body)});
+    const toast = (message, type) => window.showToast ? showToast(message, type) : alert(message);
+    const when = value => value ? value.replace('T', ' ').slice(0, 16) : '';
+    const number = value => Number(value || 0).toLocaleString('vi-VN');
+
+    function badge(text, tone) {
+        const tones = {good: 'bg-emerald-950 text-emerald-300 border-emerald-700', bad: 'bg-rose-950 text-rose-300 border-rose-800',
+                       warn: 'bg-amber-950 text-amber-200 border-amber-700', none: 'bg-slate-800 text-slate-300 border-slate-600'};
+        return el('span', 'badge badge-sm border ' + (tones[tone] || tones.none), text);
+    }
+    const visibilityTone = v => v === 'public' ? 'good' : v === 'info' ? 'warn' : 'bad';
+
+    function tile(label, value, tone) {
+        const box = el('div', 'rounded-2xl border border-slate-800 bg-slate-900/50 p-3');
+        box.appendChild(el('div', 'text-[11px] text-slate-400', label));
+        box.appendChild(el('div', 'text-xl font-black ' + (tone || 'text-slate-100'), number(value)));
+        return box;
+    }
+
+    async function loadOverview() {
+        const data = await api('/api/admin/rights/overview');
+        const enough = data.statuses.filter(s => s.enough).reduce((a, s) => a + s.count, 0);
+        $('rightsTiles').replaceChildren(
+            tile('Tổng số truyện', data.total),
+            tile('Đủ quyền', enough, 'text-emerald-300'),
+            tile('Chưa đủ quyền mà vẫn hiện', data.not_enough_public, data.not_enough_public ? 'text-rose-300' : 'text-slate-100'),
+            tile('Chỉ thông tin', data.visibility.info, 'text-amber-200'),
+            tile('Đã ẩn', data.visibility.hidden),
+            tile('Khiếu nại mới', data.open_claims, data.open_claims ? 'text-rose-300' : 'text-slate-100'));
+        const expiring = $('rightsExpiring');
+        expiring.replaceChildren();
+        if (data.expiring.length) {
+            expiring.classList.remove('hidden');
+            expiring.appendChild(el('div', 'font-bold mb-1', data.expiring.length + ' giấy phép hết hạn trong 30 ngày tới:'));
+            data.expiring.slice(0, 10).forEach(item => expiring.appendChild(el('div', '', item.expires_on + ' · ' + item.title)));
+        } else {
+            expiring.classList.add('hidden');
+        }
+        $('strictToggle').checked = data.policy.strict;
+        $('strictLabel').textContent = data.policy.strict ? 'Đang bật' : 'Đang tắt';
+        renderLastBatch(data.last_batch);
+    }
+
+    function renderLastBatch(batch) {
+        const box = $('takedownLast');
+        box.replaceChildren();
+        if (!batch || batch.restored_at) return;
+        box.appendChild(el('span', '', 'Đợt gỡ gần nhất #' + batch.id + ' lúc ' + when(batch.created_at) + ': ' +
+                           number(batch.novel_count) + ' truyện (' + (batch.mode === 'info' ? 'chỉ thông tin' : 'ẩn hẳn') + '). '));
+        box.appendChild(restoreButton(batch));
+    }
+
+    function restoreButton(batch) {
+        const button = el('button', 'btn btn-xs btn-outline btn-success ml-1', 'Khôi phục đợt này');
+        button.type = 'button';
+        button.addEventListener('click', async () => {
+            if (!confirm('Đưa ' + batch.novel_count + ' truyện của đợt #' + batch.id + ' về như trước khi gỡ?')) return;
+            button.disabled = true;
+            try {
+                const result = await send('/api/admin/rights/batches/' + encodeURIComponent(batch.id) + '/restore', 'POST');
+                toast('Đã khôi phục ' + result.restored + ' truyện.', 'success');
+            } catch (error) { toast(error.message, 'error'); }
+            refreshAll();
+        });
+        return button;
+    }
+
+    function takedownChoice() {
+        return {statuses: [...document.querySelectorAll('input[name=takedownStatus]:checked')].map(i => i.value),
+                mode: document.querySelector('input[name=takedownMode]:checked').value};
+    }
+
+    async function runPreview() {
+        const choice = takedownChoice();
+        if (!choice.statuses.length) { toast('Chọn ít nhất một tình trạng.', 'warning'); return; }
+        try { preview = await send('/api/admin/rights/takedown/preview', 'POST', choice); }
+        catch (error) { toast(error.message, 'error'); return; }
+        $('takedownPreview').classList.remove('hidden');
+        $('takedownCounts').replaceChildren(
+            tile('Truyện sẽ gỡ', preview.novel_count, 'text-rose-300'),
+            tile('Chương bị ẩn', preview.chapter_count),
+            tile('Chương đã dịch bị ẩn', preview.translated_count),
+            tile('Truyện còn hiện sau khi gỡ', preview.remaining_listed, 'text-emerald-300'));
+        const list = $('takedownSample');
+        list.replaceChildren();
+        if (!preview.sample.length) list.appendChild(el('li', 'text-slate-500', 'Không có truyện nào cần gỡ.'));
+        preview.sample.forEach(item => list.appendChild(el('li', '', item.title + ' · ' + item.status_label + ' · ' + number(item.views) + ' lượt xem')));
+        if (preview.novel_count > preview.sample.length) list.appendChild(el('li', 'text-slate-500', 'và ' + number(preview.novel_count - preview.sample.length) + ' truyện khác'));
+        $('takedownConfirmBtn').textContent = 'Gỡ ' + number(preview.novel_count) + ' truyện';
+        $('takedownWord').value = '';
+        syncConfirm();
+    }
+
+    function syncConfirm() {
+        $('takedownConfirmBtn').disabled = !preview || !preview.novel_count ||
+            $('takedownWord').value.trim().toUpperCase() !== WORD;
+    }
+
+    async function runTakedown() {
+        const button = $('takedownConfirmBtn');
+        button.disabled = true;
+        try {
+            const result = await send('/api/admin/rights/takedown', 'POST', {
+                statuses: preview.statuses, mode: preview.mode, token: preview.token,
+                confirm_word: $('takedownWord').value, note: $('takedownNote').value || null});
+            toast('Đã gỡ ' + number(result.novel_count) + ' truyện (đợt #' + result.batch_id + ').' +
+                  (result.cache_purged === false ? ' Chưa xoá được bộ nhớ đệm Cloudflare.' : ''), result.cache_purged === false ? 'warning' : 'success');
+            $('takedownPreview').classList.add('hidden');
+            preview = null;
+        } catch (error) {
+            toast(error.message, 'error');
+            if (/xem trước lại/.test(error.message)) runPreview();
+        }
+        refreshAll();
+    }
+
+    function filters() {
+        const params = new URLSearchParams({page: String(page)});
+        if ($('filterStatus').value) params.set('status', $('filterStatus').value);
+        if ($('filterVisibility').value) params.set('visibility', $('filterVisibility').value);
+        if ($('filterQuery').value.trim()) params.set('q', $('filterQuery').value.trim());
+        return params;
+    }
+
+    function syncSelection() {
+        $('selectedCount').textContent = 'Đã chọn ' + selected.size;
+        $('bulkApply').disabled = !selected.size;
+    }
+
+    async function loadRows() {
+        const data = await api('/api/admin/rights/novels?' + filters());
+        const body = $('rightsRows');
+        body.replaceChildren();
+        if (!data.items.length) {
+            const row = el('tr');
+            const cell = el('td', 'text-slate-500', 'Không có truyện nào.');
+            cell.colSpan = 7;
+            row.appendChild(cell);
+            body.appendChild(row);
+        }
+        data.items.forEach(item => {
+            const row = el('tr', 'hover:bg-slate-800/40');
+            const pick = el('input', 'checkbox checkbox-xs');
+            pick.type = 'checkbox';
+            pick.checked = selected.has(item.id);
+            pick.setAttribute('aria-label', 'Chọn truyện');
+            pick.addEventListener('change', () => { pick.checked ? selected.add(item.id) : selected.delete(item.id); syncSelection(); });
+            const first = el('td'); first.appendChild(pick); row.appendChild(first);
+            const name = el('td');
+            name.appendChild(el('div', 'font-semibold text-slate-100', item.title));
+            name.appendChild(el('div', 'text-[11px] text-slate-500', (item.author || 'Không rõ tác giả') + ' · ' + (item.source_name || '')));
+            row.appendChild(name);
+            const status = el('td'); status.appendChild(badge(item.status_label, item.enough ? 'good' : (item.status === 'unknown' ? 'none' : 'bad'))); row.appendChild(status);
+            const shown = el('td'); shown.appendChild(badge(VISIBILITY[item.visibility] || item.visibility, visibilityTone(item.visibility))); row.appendChild(shown);
+            row.appendChild(el('td', 'text-right', number(item.translated) + '/' + number(item.chapters)));
+            row.appendChild(el('td', 'text-right', number(item.views)));
+            const edit = el('button', 'btn btn-xs btn-ghost', 'Sửa');
+            edit.type = 'button';
+            edit.addEventListener('click', () => openEditor(item.id));
+            const last = el('td'); last.appendChild(edit); row.appendChild(last);
+            body.appendChild(row);
+        });
+        const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+        $('rightsPageLabel').textContent = 'Trang ' + page + '/' + pages + ' · ' + number(data.total) + ' truyện';
+        $('rightsPrev').disabled = page <= 1;
+        $('rightsNext').disabled = page >= pages;
+        $('selectAll').checked = false;
+        $('selectAll').onchange = () => {
+            body.querySelectorAll('input[type=checkbox]').forEach((box, index) => {
+                box.checked = $('selectAll').checked;
+                const id = data.items[index].id;
+                box.checked ? selected.add(id) : selected.delete(id);
+            });
+            syncSelection();
+        };
+    }
+
+    function historyLine(item, withTitle) {
+        const text = when(item.created_at) + ' · ' + (ACTIONS[item.action] || item.action) +
+            (withTitle && item.novel_title ? ' · ' + item.novel_title : '') +
+            (item.old || item.new ? ': ' + (STATUS[item.old] || VISIBILITY[item.old] || item.old || '—') + ' → ' + (STATUS[item.new] || VISIBILITY[item.new] || item.new || '—') : '') +
+            (item.batch_id ? ' (đợt #' + item.batch_id + ')' : '') + ' · ' + (item.actor || '');
+        return el('li', '', text);
+    }
+
+    async function openEditor(id) {
+        let data;
+        try { data = await api('/api/admin/rights/novels/' + encodeURIComponent(id)); }
+        catch (error) { toast(error.message, 'error'); return; }
+        editing = data;
+        $('editorTitle').textContent = data.title;
+        $('editorMeta').textContent = (data.title_raw || '') + ' · ' + (data.author || 'Không rõ tác giả') + ' · ' + number(data.translated) + ' chương đã dịch';
+        const form = $('editorForm');
+        const record = data.record || {};
+        form.status.value = data.status;
+        form.scope.value = record.scope || 'full_text';
+        form.on_expiry.value = record.on_expiry || 'hidden';
+        ['grantor', 'grantor_contact', 'agreement_ref', 'territory', 'starts_on', 'expires_on', 'official_url', 'evidence_url', 'note']
+            .forEach(key => { form[key].value = record[key] || ''; });
+        renderVisibility(data);
+        $('editorHistory').replaceChildren(...(data.history.length ? data.history.map(item => historyLine(item, false)) : [el('li', '', 'Chưa có thay đổi nào.')]));
+        $('rightsEditor').showModal();
+    }
+
+    function renderVisibility(data) {
+        const box = $('editorVisibility');
+        box.replaceChildren();
+        Object.entries(VISIBILITY).forEach(([key, label]) => {
+            const button = el('button', 'btn btn-xs ' + (data.visibility === key ? 'btn-primary' : 'btn-outline'), label);
+            button.type = 'button';
+            button.disabled = data.visibility === key;
+            button.addEventListener('click', () => changeVisibility(data, key));
+            box.appendChild(button);
+        });
+        if (!data.enough) box.appendChild(el('span', 'text-[11px] text-amber-300 self-center', 'Chưa đủ quyền để hiện toàn văn.'));
+    }
+
+    async function changeVisibility(data, key) {
+        let override = false;
+        if (key === 'public' && !data.enough) {
+            if (!confirm('Truyện này chưa đủ quyền. Vẫn hiện toàn văn?')) return;
+            override = true;
+        }
+        try {
+            await send('/api/admin/rights/novels/' + encodeURIComponent(data.id) + '/visibility', 'POST', {visibility: key, override});
+            toast('Đã đổi hiển thị.', 'success');
+        } catch (error) { toast(error.message, 'error'); }
+        await openEditor(data.id);
+        refreshAll();
+    }
+
+    async function saveEditor(event) {
+        event.preventDefault();
+        const form = $('editorForm');
+        const body = {};
+        ['status', 'scope', 'on_expiry'].forEach(key => { body[key] = form[key].value; });
+        ['grantor', 'grantor_contact', 'agreement_ref', 'territory', 'starts_on', 'expires_on', 'official_url', 'evidence_url', 'note']
+            .forEach(key => { body[key] = form[key].value.trim() || null; });
+        try {
+            await send('/api/admin/rights/novels/' + encodeURIComponent(editing.id), 'PUT', body);
+            toast('Đã lưu bản quyền.', 'success');
+            await openEditor(editing.id);
+        } catch (error) { toast(error.message, 'error'); }
+        refreshAll();
+    }
+
+    let claimState = 'new';
+    async function loadClaims() {
+        const filtersBox = $('claimFilters');
+        filtersBox.replaceChildren();
+        [['new', 'Mới'], ['accepted', 'Đã chấp nhận'], ['rejected', 'Đã bác'], ['all', 'Tất cả']].forEach(([value, label]) => {
+            const button = el('button', 'btn btn-xs ' + (value === claimState ? 'btn-primary' : 'btn-ghost'), label);
+            button.type = 'button';
+            button.addEventListener('click', () => { claimState = value; loadClaims(); });
+            filtersBox.appendChild(button);
+        });
+        const data = await api('/api/admin/rights/claims?state=' + claimState);
+        const list = $('claimList');
+        list.replaceChildren();
+        if (!data.items.length) list.appendChild(el('div', 'text-sm text-slate-500', 'Không có khiếu nại nào.'));
+        data.items.forEach(item => {
+            const box = el('div', 'rounded-2xl border border-slate-800 p-3 space-y-1');
+            box.appendChild(el('div', 'text-xs text-slate-400', '#' + item.id + ' · ' + when(item.created_at) + ' · ' + (item.novel_title || 'Không khớp truyện nào')));
+            box.appendChild(el('div', 'font-bold text-slate-100', item.claimant_name + (item.organization ? ' · ' + item.organization : '') + ' · ' + item.relationship_label));
+            box.appendChild(el('div', 'text-xs text-slate-400 break-all', item.claimant_email + ' · ' + item.page_url));
+            box.appendChild(el('div', 'text-sm text-slate-300 whitespace-pre-wrap break-words', item.work_description));
+            if (item.evidence_url) box.appendChild(el('div', 'text-xs text-slate-400 break-all', 'Bằng chứng: ' + item.evidence_url));
+            if (item.status !== 'new') {
+                box.appendChild(el('div', 'text-xs text-slate-400', (item.status === 'accepted' ? 'Đã chấp nhận' : 'Đã bác') + ' bởi ' + (item.resolved_by || '') + (item.admin_note ? ' · ' + item.admin_note : '')));
+            } else {
+                const row = el('div', 'flex gap-2 pt-1');
+                const add = (label, decision, className) => {
+                    const button = el('button', 'btn btn-xs ' + className, label);
+                    button.type = 'button';
+                    button.addEventListener('click', async () => {
+                        const note = prompt(decision === 'accept' ? 'Chấp nhận và ẩn truyện. Ghi chú (tuỳ chọn):' : 'Bác khiếu nại. Lý do (tuỳ chọn):', '');
+                        if (note === null) return;
+                        try {
+                            await send('/api/admin/rights/claims/' + encodeURIComponent(item.id) + '/resolve', 'POST', {decision, admin_note: note || null});
+                            toast('Đã xử lý khiếu nại.', 'success');
+                        } catch (error) { toast(error.message, 'error'); }
+                        refreshAll();
+                    });
+                    row.appendChild(button);
+                };
+                add('Chấp nhận, ẩn truyện', 'accept', 'bg-rose-700 border-0 text-white');
+                add('Bác', 'reject', 'btn-ghost');
+                box.appendChild(row);
+            }
+            list.appendChild(box);
+        });
+    }
+
+    async function loadBatches() {
+        const data = await api('/api/admin/rights/batches');
+        const list = $('batchList');
+        list.replaceChildren();
+        if (!data.items.length) list.appendChild(el('div', 'text-sm text-slate-500', 'Chưa gỡ đợt nào.'));
+        data.items.forEach(batch => {
+            const box = el('div', 'flex flex-wrap items-center gap-2 text-xs text-slate-300 rounded-xl border border-slate-800 p-2');
+            box.appendChild(el('span', '', '#' + batch.id + ' · ' + when(batch.created_at) + ' · ' + number(batch.novel_count) + ' truyện · ' +
+                               (batch.mode === 'info' ? 'chỉ thông tin' : 'ẩn hẳn') + ' · ' + (batch.actor || '') + (batch.note ? ' · ' + batch.note : '')));
+            if (batch.restored_at) box.appendChild(badge('Đã khôi phục ' + when(batch.restored_at), 'good'));
+            else box.appendChild(restoreButton(batch));
+            list.appendChild(box);
+        });
+        const history = await api('/api/admin/rights/history');
+        $('historyList').replaceChildren(...(history.items.length ? history.items.slice(0, 80).map(item => historyLine(item, true)) : [el('li', '', 'Chưa có thay đổi nào.')]));
+    }
+
+    function refreshAll() {
+        loadOverview().catch(error => toast(error.message, 'error'));
+        loadRows().catch(error => toast(error.message, 'error'));
+        loadClaims().catch(error => toast(error.message, 'error'));
+        loadBatches().catch(error => toast(error.message, 'error'));
+    }
+
+    $('takedownPreviewBtn').addEventListener('click', runPreview);
+    $('takedownConfirmBtn').addEventListener('click', runTakedown);
+    $('takedownWord').addEventListener('input', syncConfirm);
+    document.querySelectorAll('input[name=takedownStatus], input[name=takedownMode]').forEach(input =>
+        input.addEventListener('change', () => { preview = null; $('takedownPreview').classList.add('hidden'); }));
+    $('strictToggle').addEventListener('change', async () => {
+        const strict = $('strictToggle').checked;
+        try { await send('/api/admin/rights/policy', 'PUT', {strict}); toast(strict ? 'Đã bật chế độ chặt.' : 'Đã tắt chế độ chặt.', 'success'); }
+        catch (error) { toast(error.message, 'error'); }
+        loadOverview();
+    });
+    ['filterStatus', 'filterVisibility'].forEach(id => $(id).addEventListener('change', () => { page = 1; loadRows(); }));
+    let typing = null;
+    $('filterQuery').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { page = 1; loadRows(); }, 300); });
+    $('rightsPrev').addEventListener('click', () => { page -= 1; loadRows(); });
+    $('rightsNext').addEventListener('click', () => { page += 1; loadRows(); });
+    $('bulkApply').addEventListener('click', async () => {
+        const status = $('bulkStatus').value;
+        if (!confirm('Đặt "' + STATUS[status] + '" cho ' + selected.size + ' truyện?')) return;
+        try {
+            const result = await send('/api/admin/rights/bulk-status', 'POST', {novel_ids: [...selected], status});
+            toast('Đã đổi ' + result.changed + ' truyện.', 'success');
+            selected = new Set();
+            syncSelection();
+        } catch (error) { toast(error.message, 'error'); }
+        refreshAll();
+    });
+    $('editorForm').addEventListener('submit', saveEditor);
+    document.querySelector('[data-close-editor]').addEventListener('click', () => $('rightsEditor').close());
+    refreshAll();
+})();
+</script>
+{% endblock %}

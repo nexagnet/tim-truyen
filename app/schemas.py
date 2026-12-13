@@ -1,3 +1,4 @@
+import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -75,3 +76,73 @@ class ProposalImportRequest(InputModel):
 
 class ProposalReviewRequest(InputModel):
     note: str | None = Field(default=None, max_length=255)
+
+
+# --- Copyright management (app/rights.py) ---
+
+RightsStatus = Literal["unknown", "no_rights", "requested", "disputed", "expired", "permission", "licensed",
+                       "partner", "public_domain", "original"]
+NotEnoughStatus = Literal["unknown", "no_rights", "requested", "disputed", "expired"]
+
+
+class RightsUpdate(InputModel):
+    status: RightsStatus
+    scope: Literal["full_text", "info_only"] = "full_text"
+    grantor: str | None = Field(default=None, max_length=255)
+    grantor_contact: str | None = Field(default=None, max_length=255)
+    agreement_ref: str | None = Field(default=None, max_length=255)
+    territory: str | None = Field(default=None, max_length=100)
+    starts_on: datetime.date | None = None
+    expires_on: datetime.date | None = None
+    on_expiry: Literal["info", "hidden"] = "hidden"
+    official_url: str | None = Field(default=None, max_length=500)
+    evidence_url: str | None = Field(default=None, max_length=500)
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class VisibilityUpdate(InputModel):
+    visibility: Literal["public", "info", "hidden"]
+    reason: str | None = Field(default=None, max_length=255)
+    # Showing the full text of a work whose recorded rights are not enough needs a second, explicit yes.
+    override: bool = False
+
+
+class RightsBulkStatus(InputModel):
+    novel_ids: list[int] = Field(min_length=1, max_length=1000)
+    status: RightsStatus
+
+
+class TakedownRequest(InputModel):
+    statuses: list[NotEnoughStatus] = Field(default_factory=list, max_length=10)
+    mode: Literal["hidden", "info"] = "hidden"
+
+
+class TakedownConfirm(TakedownRequest):
+    token: str = Field(min_length=8, max_length=64)
+    # The admin types this word, so a stray click can never take the library down.
+    confirm_word: str = Field(max_length=20)
+    note: str | None = Field(default=None, max_length=255)
+
+
+class RightsPolicyUpdate(InputModel):
+    strict: bool
+
+
+class RightsClaimCreate(InputModel):
+    page_url: str = Field(min_length=8, max_length=500)
+    claimant_name: str = Field(min_length=2, max_length=150)
+    claimant_email: str = Field(min_length=5, max_length=255)
+    organization: str | None = Field(default=None, max_length=255)
+    relationship_to_work: Literal["owner", "agent", "other"] = "owner"
+    work_description: str = Field(min_length=10, max_length=4000)
+    evidence_url: str | None = Field(default=None, max_length=500)
+    good_faith: bool
+    website: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=2048)
+
+
+class RightsClaimResolve(InputModel):
+    decision: Literal["accept", "reject"]
+    # On accept: hide the work at once (default), or keep an info page.
+    mode: Literal["hidden", "info"] = "hidden"
+    admin_note: str | None = Field(default=None, max_length=2000)
