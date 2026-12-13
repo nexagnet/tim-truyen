@@ -201,7 +201,7 @@ Kiểm = mở trang truyện, xác nhận còn tên truyện và đọc số ch�
 | `POST /api/lookup` `{url}` | Chuẩn hóa URL (chỉ host YouTube/TikTok đã biết, rút `video_id`, link rút gọn `vt.tiktok.com` thì ghi nguyên vào hàng đợi để PC mở), tra `video_solutions`. Trả `solved`, `candidates`, `not_found`, hoặc `queued` kèm mã yêu cầu |
 | `GET /api/lookup/{platform}/{video_id}` | Trạng thái hiện tại (trang kết quả hỏi lại mỗi 5 giây trong 2 phút, rồi thôi) |
 | `POST /api/lookup/{platform}/{video_id}/choose` `{work_id \| none}` | Người đọc chọn trong 2–3 ứng viên |
-| `POST /api/links/{id}/report` | Báo link hỏng |
+| `POST /api/lookup-links/{id}/report` | Báo link hỏng (mỗi người một lần mỗi ngày) |
 | `POST /api/lookup/{platform}/{video_id}/notify` | Người đã đăng nhập xin được báo khi có kết quả |
 
 Các route này nằm ở `app/routes/public.py`, chỉ đọc và ghi các bảng của mục 4; mọi thao tác duyệt nằm ở `app/routes/admin.py`. Giới hạn bằng `RateLimiter`: 20 lượt tra mỗi giờ mỗi IP, 5 lượt chọn mỗi giờ. Render không gọi ra ngoài.
@@ -274,7 +274,7 @@ Theo yêu cầu chủ hệ thống: phần cần PC, mạng nhà hoặc Neon th�
 | P4. Chạy migration A1 trên Neon thật (sau sao lưu nhánh Neon) | Dự án truyện, khi chủ hệ thống đồng ý | PC | A1 merge |
 | P5. Cài và chạy cầu nối A6 trên PC, theo dõi lease | Dự án truyện | PC | P4, A6, A8 |
 | P6. Chạy săn video hằng ngày và kiểm link hằng tuần (lịch trên PC) | Dự án truyện | PC | P5 |
-| P7. Lập kho tên nhân vật cho khoảng 2.000 tác phẩm (DeepSeek, ước 4–10 USD một lần) | Dự án truyện, **chờ chủ hệ thống duyệt tiền** | PC | P2 |
+| P7. Lập kho tên nhân vật cho khoảng 2.000 tác phẩm (`vnradar characters`, DeepSeek; đo lại thì dưới 1 USD, trần cứng 5 USD) | Dự án truyện, **đã duyệt 13/12, trần 5 USD** | PC | Lệnh radar PR 17 |
 
 Thứ tự gợi ý: A1, A2, A8 và P1, P3 chạy song song ngay; rồi A3, A5, A6, A7; rồi P2, P4, P5; A4 sau khi API chạy.
 
@@ -317,7 +317,7 @@ Mỗi PR nhỏ, có test, merge khi CI xanh; merge vào `master` là lên web th
 | --- | --- | --- | --- |
 | W1 | Bảng dữ liệu mục 4 và hàm đọc ghi cơ bản. Bảng mới tạo bằng `create_all`, không sửa bảng cũ | `app/lookup/models.py`, `app/lookup/store.py`, đăng ký trong `app/database.init_db` | Tạo bảng trên SQLite; ghi, đọc, ràng buộc duy nhất; chuẩn hóa tên (`norm`) |
 | W2 | Chuẩn hóa link video: YouTube (`watch`, `youtu.be`, `shorts`, `live`, `m.`, `music.`), TikTok (`/@kênh/video/<id>`, `vm.`/`vt.` rút gọn giữ nguyên chờ PC mở); từ chối mọi host khác, IP, `http` ép sang `https` | `app/lookup/video_url.py` | Bảng ca thử link đúng, link sai, link độc |
-| W3 | API mục 7.2 trên `public.py`: tra, hỏi trạng thái, chọn ứng viên, báo link hỏng, xin báo khi xong; `RateLimiter`; trả JSON đã lọc link qua `vn_sites` đang bật | `app/routes/public.py`, `app/lookup/api.py` | Mỗi trạng thái; giới hạn tần suất; đủ 3 phiếu thì thành đáp án; link của trang bị tắt không lộ |
+| W3 | API mục 7.2 (router riêng `app/routes/lookup.py`, không có thao tác quản trị): tra, hỏi trạng thái, chọn ứng viên, báo link hỏng, xin báo khi xong; `RateLimiter`; trả JSON đã lọc link qua `vn_sites` đang bật | `app/routes/lookup.py`, `app/lookup/api.py` | Mỗi trạng thái; giới hạn tần suất; đủ 3 phiếu thì thành đáp án; link của trang bị tắt không lộ |
 | W4 | Trang quản trị: hàng video chưa chắc và chưa tìm ra, xác nhận hoặc sửa đáp án, danh sách trang dịch (bật/tắt, cờ bản quyền), link bị báo hỏng, gỡ link; dòng "cầu nối tìm truyện" trên dải trạng thái | `app/routes/admin.py`, template admin | Quyền admin, CSRF, mỗi thao tác ghi `audit_logs` |
 | W5 | Cầu nối PC: `python -m app.lookup.bridge` nhận `lookup_requests` có lease, gọi lệnh radar cấu hình được (`LOOKUP_SOLVER_CMD`), đọc JSON, ghi kết quả; `python -m app.lookup.bridge import <file.jsonl>` nạp video giải trước và link từ radar | `app/lookup/bridge.py`, `app/lookup/importer.py` | Radar giả (script in JSON); lease hết hạn thì máy khác nhận; dữ liệu xấu bị từ chối từng dòng |
 | W6 | Lệnh đo `python -m scripts.lookup_eval` và khung `docs/lookup-gold.jsonl` | `scripts/lookup_eval.py` | Tính đúng các số mục 8.2 trên dữ liệu giả |

@@ -126,6 +126,8 @@ class LookupRequest(Base):
     attempts = Column(Integer, nullable=False, default=0)
     last_error = Column(String(500), nullable=True)
     notify_user_ids = Column(Text, nullable=True)     # JSON list
+    # Link rút gọn TikTok: mã video thật mà máy ở nhà mở ra được.
+    resolved_video_id = Column(String(64), nullable=True)
     requested_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
