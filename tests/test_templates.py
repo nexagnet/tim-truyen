@@ -9,7 +9,8 @@ TEMPLATES = Path(__file__).resolve().parents[1] / "app" / "templates"
 ENV = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
 # URL helpers are registered on the app's environment; pages cannot render without them.
 from app.urls import chapter_path, novel_path  # noqa: E402
-ENV.globals.update(novel_url=novel_path, chapter_url=chapter_path)
+from app.web import asset  # noqa: E402
+ENV.globals.update(novel_url=novel_path, chapter_url=chapter_path, asset=asset)
 
 
 def test_public_nav_does_not_show_admin_link():
@@ -52,8 +53,8 @@ def test_styles_and_icons_do_not_execute_remote_cdn_code():
         source = (TEMPLATES / filename).read_text(encoding="utf-8")
         assert "cdn.tailwindcss.com" not in source
         assert "unpkg.com" not in source
-        assert 'href="/static/css/app.css"' in source
-        assert 'src="/static/js/app.js"' in source
+        assert "href=\"{{ asset('css/app.css') }}\"" in source
+        assert "src=\"{{ asset('js/app.js') }}\"" in source
 
 
 def test_admin_login_and_identity_are_explicit():

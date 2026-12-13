@@ -1,3 +1,4 @@
+import hashlib
 import re
 from fastapi.templating import Jinja2Templates
 from app import config
@@ -64,6 +65,26 @@ def genre(slug):
 
 from app.urls import chapter_path, novel_path  # noqa: E402
 
+_ASSET_VERSIONS: dict[str, str] = {}
+
+
+def asset(path: str) -> str:
+    """/static/<path>?v=<content hash>, so a new release never serves a style or script from an old cache.
+
+    Static files are cached a day by browsers and the CDN (delivery.py); the hash changes only when the
+    file does, so unchanged files keep their cache across deploys. A missing file gets its plain path."""
+    path = path.lstrip("/")
+    version = _ASSET_VERSIONS.get(path)
+    if version is None:
+        try:
+            version = hashlib.sha256((BASE_DIR / "app" / "static" / path).read_bytes()).hexdigest()[:10]
+        except OSError:
+            return f"/static/{path}"
+        _ASSET_VERSIONS[path] = version
+    return f"/static/{path}?v={version}"
+
+
+templates.env.globals["asset"] = asset
 templates.env.globals["novel_url"] = novel_path
 templates.env.globals["chapter_url"] = chapter_path
 templates.env.filters["grouped"] = grouped

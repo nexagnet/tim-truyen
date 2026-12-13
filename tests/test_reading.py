@@ -151,7 +151,7 @@ async def test_reader_prefetches_next_chapters_and_logout_clears_them(client, sa
     assert "prefetchNextChapters" in page and "type: 'prefetch'" in page
     # Logging out (site.js, loaded on every public page) empties the offline chapter cache.
     home = (await client.get("/")).text
-    assert '<script src="/static/js/site.js"></script>' in home
+    assert '<script src="/static/js/site.js?v=' in home
     assert "type: 'clear'" in (await client.get("/static/js/site.js")).text
 
 
