@@ -54,7 +54,8 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
 }
-FIXED_PAGES = ["/", "/the-loai", "/bang-xep-hang", "/robots.txt", "/sitemap.xml", "/sitemap/novels.xml"]
+FIXED_PAGES = ["/", "/the-loai", "/bang-xep-hang", "/robots.txt", "/sitemap.xml", "/sitemap/novels.xml",
+               "/favicon.ico", "/apple-touch-icon.png", "/site.webmanifest", "/manifest.webmanifest"]
 
 
 @dataclass
@@ -156,6 +157,7 @@ async def chapter_stamps(db) -> dict:
 
     A page is rendered again only when its stamp changes: its text or title, the novel's
     name, the chapters before and after it (links), or the number of visible comments."""
+    from app import config
     from app.models import Chapter, Comment, Novel
     from app.urls import chapter_path
 
@@ -169,11 +171,17 @@ async def chapter_stamps(db) -> dict:
         comments = dict((await db.execute(
             select(Comment.chapter_index, func.count(Comment.id))
             .where(Comment.novel_id == novel.id, Comment.hidden.is_(False)).group_by(Comment.chapter_index))).all())
-        for position, row in enumerate(chapters):
+        # The reader links to the nearest chapter with Vietnamese text when the Chinese text is
+        # hidden (public.readable_chapter), and to the nearest chapter of any kind otherwise.
+        linked = chapters if config.SHOW_RAW_TEXT else [row for row in chapters if row[1] == "completed" and row[4]]
+        indexes = [row[0] for row in linked]
+        position_of = {index: position for position, index in enumerate(indexes)}
+        for row in chapters:
             if row[1] != "completed" or not row[4]:
                 continue
-            before = chapters[position - 1][0] if position else None
-            after = chapters[position + 1][0] if position + 1 < len(chapters) else None
+            position = position_of[row[0]]
+            before = indexes[position - 1] if position else None
+            after = indexes[position + 1] if position + 1 < len(indexes) else None
             stamp = f"{row[2]}|{row[3]}|{novel.title}|{novel.title_vi}|{before}|{after}|{comments.get(row[0], 0)}"
             stamps[chapter_path(novel, row[0])] = hashlib.sha256(stamp.encode()).hexdigest()[:16]
     return stamps
@@ -181,7 +189,7 @@ async def chapter_stamps(db) -> dict:
 
 async def plan(db, limit: int):
     """URL paths in priority order: fixed pages, genres, novels, then chapters."""
-    from app import catalog
+    from app import catalog, rights
     from app.models import Chapter, Novel
     from app.urls import chapter_path, novel_path
 
@@ -190,12 +198,15 @@ async def plan(db, limit: int):
     for genre in catalog.GENRES:
         yield f"/the-loai/{genre[0]}"
     novels = (await db.execute(
-        select(Novel.id, Novel.title, Novel.title_vi).where(Novel.translated_chapters > 0)
+        select(Novel.id, Novel.title, Novel.title_vi, Novel.visibility)
+        .where(Novel.translated_chapters > 0, rights.listed())
         .order_by(Novel.view_count.desc(), Novel.id))).all()
+    # A work taken down for copyright is never written out; an info-only work keeps its page, no chapters.
     for novel in novels:
         yield novel_path(novel)
-        yield f"/sitemap/novel/{novel.id}.xml"
-    for novel in novels:
+        if rights.is_readable(novel):
+            yield f"/sitemap/novel/{novel.id}.xml"
+    for novel in (n for n in novels if rights.is_readable(n)):
         rows = (await db.execute(
             select(Chapter.chapter_index)
             .where(Chapter.novel_id == novel.id, Chapter.status == "completed", Chapter.content_vi.isnot(None))

@@ -81,3 +81,14 @@ async def test_download_does_not_crawl_or_mix_languages(client, sample_novel):
 async def test_healthchecks(client):
     assert (await client.get("/health/live")).status_code == 200
     assert (await client.get("/health/ready")).status_code == 200
+
+
+async def test_liveness_reports_release_and_is_never_cached(client, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "RELEASE_SHA", "0123456789abcdef0123456789abcdef01234567")
+    response = await client.get("/health/live")
+    assert response.json() == {"status": "ok", "release": "0123456789ab"}
+    assert response.headers["cache-control"] == "no-store"
+    assert (await client.get("/health/ready")).headers["cache-control"] == "no-store"
+    monkeypatch.setattr(config, "RELEASE_SHA", "")
+    assert (await client.get("/health/live")).json()["release"] is None

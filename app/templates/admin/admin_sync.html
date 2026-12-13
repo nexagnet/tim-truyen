@@ -1,0 +1,116 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Đồng bộ & cài đặt{% endblock %}
+{% block heading %}Đồng bộ & cài đặt{% endblock %}
+{% block subheading %}<p>Quét nguồn tiếng Trung để lấy chương mới. Quét chỉ nạp mục lục, không dịch.</p>{% endblock %}
+
+{% block content %}
+<div class="a-grid cols-2">
+    <section class="a-card" aria-labelledby="autoTitle">
+        <div class="a-card-head">
+            <h2 id="autoTitle">Đồng bộ tự động</h2>
+            <button type="button" class="a-switch" role="switch" id="autoSwitch" aria-checked="{{ 'true' if auto_updater_enabled else 'false' }}" aria-labelledby="autoTitle"></button>
+        </div>
+        <fieldset style="border:0;padding:0;margin:0">
+            <legend class="a-label" style="margin-bottom:8px">Quét mỗi</legend>
+            <div class="a-radios" id="intervalRadios">
+                {% set choices = [5, 15, 30, 60] if auto_updater_interval in [5, 15, 30, 60] else [5, 15, 30, 60, auto_updater_interval] %}
+                {% for m in choices %}
+                <label><input type="radio" name="interval" value="{{ m }}"{% if m == auto_updater_interval %} checked{% endif %}><span>{{ m }} phút</span></label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <p class="a-help" style="margin-top:8px">Quét càng dày càng tốn tài nguyên máy chủ và dễ bị nguồn chặn. 30 phút là đủ cho truyện ra chương hằng ngày. Thay đổi ở đây có hiệu lực ngay nhưng chưa được lưu lại khi máy chủ khởi động lại.</p>
+        <dl class="a-settings" style="margin:14px 0 0">
+            <div><dt>Lần quét gần nhất</dt><dd class="mono">{{ last_sync_time or 'Chưa chạy' }}</dd></div>
+            <div><dt>Lần quét tiếp theo</dt><dd class="mono">{{ next_sync_time or ('Đang tắt' if not auto_updater_enabled else 'Sau lần quét đầu') }}</dd></div>
+            <div><dt>Kết quả gần nhất</dt><dd>{{ last_sync_stats.novels_checked or 0 }} truyện, {{ last_sync_stats.new_chapters_found or 0 }} chương mới</dd></div>
+        </dl>
+        <div class="a-actions" style="margin-top:14px">
+            <button type="button" class="a-btn primary" id="syncNow"><i data-lucide="refresh-cw" class="ico" aria-hidden="true"></i>Quét toàn bộ ngay</button>
+            <a class="a-btn" href="/admin/library#xep-hang"><i data-lucide="flame" class="ico" aria-hidden="true"></i>Nạp truyện hot</a>
+        </div>
+        <p class="a-help" id="syncProgress" aria-live="polite"></p>
+    </section>
+
+    <div>
+        <section class="a-card" aria-labelledby="settingsTitle">
+            <h2 id="settingsTitle">Cài đặt dịch</h2>
+            <p class="a-help" style="margin-top:-6px">Đặt trong cấu hình máy chủ, không đổi ở đây được.</p>
+            <dl class="a-settings">
+                <div><dt>Tự dịch chương mới khi đồng bộ</dt><dd><span class="a-tag {{ 'amber' if auto_translate_on_sync else '' }}">{{ 'Bật' if auto_translate_on_sync else 'Tắt' }}</span></dd></div>
+                <div><dt>Hạn mức mỗi ngày</dt><dd class="mono">{{ token_limit | grouped }} token</dd></div>
+                <div><dt>Mô hình</dt><dd><span class="mono">{{ deepseek_model }}</span><br><span class="faint">${{ price_in }} / ${{ price_out }} mỗi triệu token vào / ra</span></dd></div>
+                <div><dt>Số luồng tối đa</dt><dd class="mono">{{ max_concurrency }}</dd></div>
+                <div><dt>Nguồn được phép</dt><dd class="mono" style="overflow-wrap:anywhere">{{ allowed_hosts | join(', ') }}</dd></div>
+            </dl>
+        </section>
+        <section class="a-card" aria-labelledby="sessionTitle">
+            <h2 id="sessionTitle">Phiên đăng nhập</h2>
+            <div class="a-row" style="justify-content:space-between;align-items:center">
+                <span>Đang đăng nhập với tên <b class="mono">{{ admin_username }}</b></span>
+                <button type="button" class="a-btn" data-admin-logout><i data-lucide="log-out" class="ico" aria-hidden="true"></i>Đăng xuất</button>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="a-card" aria-labelledby="logsTitle" style="margin-top:16px">
+    <div class="a-card-head"><h2 id="logsTitle">Nhật ký đồng bộ</h2><span class="muted">{{ sync_logs | length }} dòng gần nhất</span></div>
+    {% if sync_logs %}
+    <div class="a-table-wrap">
+        <table class="a-table">
+            <thead><tr><th>Lúc</th><th>Truyện</th><th class="r">Chương mới</th><th class="a-hide-sm">Chi tiết</th><th>Kết quả</th></tr></thead>
+            <tbody>
+            {% for log in sync_logs %}
+            <tr>
+                <td class="mono faint">{{ log.local_time }}</td>
+                <td>{{ log.novel_title }}</td>
+                <td class="r mono">{{ log.new_chapters or 0 }}</td>
+                <td class="a-hide-sm muted">{{ log.message }}</td>
+                <td>{% if log.status == 'success' %}<span class="a-tag jade">Xong</span>{% elif log.status == 'error' %}<span class="a-tag red">Lỗi</span>{% else %}<span class="a-tag">{{ log.status }}</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="a-note">Chưa có lần đồng bộ nào từ khi máy chủ khởi động.</div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(() => {
+    const sw = document.getElementById('autoSwitch');
+    sw.addEventListener('click', async () => {
+        adm.busy(sw, true);
+        try {
+            const data = await adm.api('/api/auto-updater/toggle', { method: 'POST' });
+            sw.setAttribute('aria-checked', String(!!data.is_enabled));
+            showToast(data.message, 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+        adm.busy(sw, false);
+    });
+    document.querySelectorAll('input[name="interval"]').forEach((radio) => radio.addEventListener('change', async () => {
+        try {
+            const data = await adm.api('/api/admin/sync/config', { json: { interval_minutes: Number(radio.value) } });
+            showToast(data.message, 'success');
+        } catch (error) { showToast(error.message, 'error'); }
+    }));
+    document.getElementById('syncNow').addEventListener('click', async (event) => {
+        const button = event.currentTarget, progress = document.getElementById('syncProgress');
+        adm.busy(button, true);
+        progress.textContent = 'Đang quét tất cả truyện trong kho. Việc này có thể mất vài phút, cứ để trang mở.';
+        try {
+            const data = await adm.api('/api/auto-updater/sync-now', { method: 'POST' });
+            progress.textContent = data.message || 'Đã quét xong.';
+            showToast('Đã quét xong.', 'success');
+            setTimeout(() => location.reload(), 1500);
+        } catch (error) { progress.textContent = ''; showToast(error.message, 'error'); }
+        adm.busy(button, false);
+    });
+})();
+</script>
+{% endblock %}

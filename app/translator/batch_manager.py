@@ -25,7 +25,8 @@ class BatchTranslationManager:
             current = await db.scalar(select(TranslationJob).where(TranslationJob.active_key == "batch"))
             if current is not None:
                 return {"status": "already_running", "job_id": current.id}
-            query = select(Novel)
+            # Works taken down for copyright are never queued (app/rights.py).
+            query = select(Novel).where(Novel.visibility == "public")
             if novel_ids is not None:
                 query = query.where(Novel.id.in_(novel_ids))
             query = (query.order_by(desc(Novel.request_count), desc(Novel.favorite_count), Novel.id)

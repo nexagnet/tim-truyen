@@ -149,7 +149,10 @@ async def test_service_worker_never_caches_private_paths(client):
 async def test_reader_prefetches_next_chapters_and_logout_clears_them(client, sample_novel):
     page = (await client.get(f"/truyen/truyen-thu-{sample_novel.id}/chuong-1")).text
     assert "prefetchNextChapters" in page and "type: 'prefetch'" in page
-    assert "type: 'clear'" in (await client.get("/")).text
+    # Logging out (site.js, loaded on every public page) empties the offline chapter cache.
+    home = (await client.get("/")).text
+    assert '<script src="/static/js/site.js"></script>' in home
+    assert "type: 'clear'" in (await client.get("/static/js/site.js")).text
 
 
 # --- weekly digest ------------------------------------------------------------------------------------------

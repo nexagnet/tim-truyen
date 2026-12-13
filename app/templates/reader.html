@@ -1,459 +1,274 @@
 {% extends "base.html" %}
 
 {% set robots_noindex = not chapter.content_vi %}
-{% block title %}{{ chapter.chapter_title_vi or chapter.chapter_title_raw }} - {{ novel.title_vi or novel.title }}{% endblock %}
+{% set novel_title = novel.title_vi or novel.title %}
+{% set chapter_title = chapter.chapter_title_vi or chapter.chapter_title_raw or ('Chương ' ~ chapter.chapter_index) %}
+{% set is_translated = chapter.status == 'completed' and chapter.content_vi %}
+{% block title %}{{ chapter_title }} - {{ novel_title }} - Tìm Truyện{% endblock %}
+{% block fonts %}<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">{% endblock %}
+{% block body_class %}tt-reader{% endblock %}
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block bottom_nav %}{% endblock %}
+{% block main_class %}w-full{% endblock %}
 
 {% block content %}
-<!-- Top Reading Progress Indicator (Glowing Emerald/Cyan Bar) -->
-<div class="fixed top-0 left-0 right-0 h-1.5 z-50 pointer-events-none">
-    <div id="readingProgressBar" class="h-full bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 w-0 transition-all duration-150 shadow-[0_0_12px_rgba(16,185,129,0.8)]"></div>
-</div>
+<div id="readingProgressBar" class="tt-progress" aria-hidden="true"></div>
 
-<div class="max-w-4xl mx-auto space-y-4">
-    <!-- Breadcrumb & Quick Controls Bar -->
-    <div class="flex items-center justify-between text-xs px-1 text-slate-400">
-        <div class="breadcrumbs py-0">
-            <ul>
-                <li><a href="/" class="gap-1 hover:text-emerald-400"><i data-lucide="home" class="w-3.5 h-3.5"></i> <span class="hidden xs:inline">Trang chủ</span></a></li>
-                <li><a href="{{ novel_url(novel) }}" class="line-clamp-1 max-w-[160px] sm:max-w-[240px] hover:text-emerald-400 font-medium">{{ novel.title_vi or novel.title }}</a></li>
-                <li class="font-black text-emerald-400 font-mono">Chương {{ chapter.chapter_index }}</li>
-            </ul>
+<header class="tt-reader-bar tt-reader-top">
+    <div class="mx-auto max-w-5xl h-full px-2 sm:px-4 flex items-center gap-1">
+        <a href="{{ novel_url(novel) }}" class="tt-icon-btn shrink-0" aria-label="Về trang truyện {{ novel_title }}" title="Về trang truyện"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+        <a href="/" class="shrink-0 hidden sm:block" aria-label="Tìm Truyện, trang chủ"><img src="/static/brand/logo-mark.svg" alt="" width="28" height="28" class="w-7 h-7"></a>
+        <div class="min-w-0 flex-1 px-1.5 leading-tight">
+            <p class="text-sm font-semibold truncate">{{ novel_title }}</p>
+            <p class="text-xs tt-muted truncate tt-num">Chương {{ chapter.chapter_index }}{% if novel.total_chapters %} / {{ novel.total_chapters }}{% endif %}</p>
         </div>
-        <div class="flex items-center gap-1.5">
-            <!-- Zen Mode Toggle Button -->
-            <button onclick="toggleZenMode()" id="btnZenMode" class="btn btn-xs gap-1.5 rounded-xl border border-transparent transition-all" title="Bật/Tắt chế độ đọc tập trung (Phím tắt: Z)">
-                <i data-lucide="maximize-2" id="iconZenMode" class="w-3.5 h-3.5"></i>
-                <span id="textZenMode" class="hidden sm:inline">Zen Mode</span>
-            </button>
-            <!-- Chapter Drawer Trigger Button -->
-            <button onclick="toggleChapterDrawer()" class="btn btn-ghost btn-xs gap-1 text-slate-300 hover:text-white rounded-xl hover:bg-slate-800" title="Mục lục chương (Phím tắt: M)">
-                <i data-lucide="list" class="w-3.5 h-3.5 text-emerald-400"></i>
-                <span class="hidden sm:inline">Mục lục</span>
-            </button>
-        </div>
+        <button type="button" class="tt-icon-btn" data-action="reader-toc" aria-label="Mục lục (phím M)" title="Mục lục (phím M)"><i data-lucide="list" class="w-5 h-5"></i></button>
+        <button type="button" class="tt-icon-btn" data-action="reader-settings" aria-label="Chỉnh chữ và màu nền (phím S)" title="Chỉnh chữ và màu nền (phím S)"><i data-lucide="type" class="w-5 h-5"></i></button>
+        <button type="button" class="tt-icon-btn hidden sm:inline-flex" data-action="donate" aria-label="Mời Tìm Truyện một ly trà" title="Mời web một ly trà"><span class="text-lg leading-none" aria-hidden="true">🍵</span></button>
     </div>
+</header>
 
-    <!-- Reading Sticky Floating Toolbar -->
-    <div id="readerStickyToolbar" class="glass-nav rounded-2xl p-2.5 sm:p-3 sticky top-3 sm:top-4 z-30 shadow-xl border border-slate-700/60 backdrop-blur-xl">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <!-- Navigation Buttons & TOC Quick Open -->
-            <div class="flex items-center gap-1">
-                {% if prev_chapter %}
-                <a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" class="btn btn-xs sm:btn-sm btn-ghost text-slate-300 hover:text-white gap-1 rounded-xl" title="Chương trước (Phím: ←)">
-                    <i data-lucide="chevron-left" class="w-4 h-4"></i> <span class="hidden sm:inline">Trước</span>
-                </a>
-                {% else %}
-                <button class="btn btn-xs sm:btn-sm btn-ghost opacity-40 rounded-xl" disabled>
-                    <i data-lucide="chevron-left" class="w-4 h-4"></i> <span class="hidden sm:inline">Trước</span>
-                </button>
-                {% endif %}
+<article class="tt-page" id="readingContainer">
+    <header class="text-center space-y-2 mb-8">
+        <p class="text-xs tt-muted"><a href="{{ novel_url(novel) }}" class="tt-link font-semibold">{{ novel_title }}</a>{% if novel.author %} • {{ novel.author }}{% endif %}</p>
+        {% if chapter.kind and chapter.kind != 'story' %}
+        {# Chapter kind (scripts/clean_raw_content.py): never translated, still readable. #}
+        <span class="tt-tag">{{ 'Ảnh minh hoạ' if chapter.kind == 'image' else 'Lời tác giả' }}</span>
+        {% endif %}
+        <h1 id="chapterMainTitle" class="tt-chapter-title">{{ chapter_title }}</h1>
+    </header>
 
-                <!-- Chapter Selector / TOC Button in Toolbar -->
-                <button onclick="toggleChapterDrawer()" class="btn btn-xs sm:btn-sm bg-slate-800 hover:bg-slate-750 text-emerald-400 border border-slate-700 hover:border-emerald-500/50 rounded-xl gap-1.5 font-mono font-bold shadow-inner" title="Nhấn để mở Mục lục chương (Phím tắt: M)">
-                    <i data-lucide="list-ordered" class="w-3.5 h-3.5 text-emerald-400"></i>
-                    <span>{{ chapter.chapter_index }} / {{ novel.total_chapters }}</span>
-                </button>
+    {% if chapter.kind and chapter.kind != 'story' and chapter.status != 'completed' %}
+    <div class="tt-notice text-center text-sm tt-muted mb-8">
+        Đây là {{ 'trang ảnh minh hoạ' if chapter.kind == 'image' else 'lời tác giả gửi độc giả' }}, không phải nội dung truyện, nên không được dịch. Bạn đọc tiếp chương sau nhé.
+    </div>
+    {% elif chapter.status != 'completed' %}
+    <div id="notTranslatedBanner" class="tt-notice text-center space-y-2.5 mb-8">
+        <p class="font-semibold flex items-center justify-center gap-2"><i data-lucide="hourglass" class="w-4 h-4 text-accent"></i> Chương này chưa có bản dịch tiếng Việt</p>
+        <p class="text-sm tt-muted max-w-md mx-auto">{% if show_raw_text and chapter.content_raw %}Bạn đang xem bản gốc. {% endif %}Bấm "Xin dịch" để chương được dịch sớm hơn, truyện nhiều người xin sẽ được làm trước.</p>
+        <button type="button" id="btnRequestTranslation" class="btn btn-sm btn-primary gap-2" data-action="request-chapter">
+            <i data-lucide="sparkles" class="w-4 h-4"></i> Xin dịch chương này
+        </button>
+    </div>
+    {% endif %}
 
-                {% if next_chapter %}
-                <a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" class="btn btn-xs sm:btn-sm btn-ghost text-slate-300 hover:text-white gap-1 rounded-xl" title="Chương sau (Phím: →)">
-                    <span class="hidden sm:inline">Sau</span> <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                </a>
-                {% else %}
-                <button class="btn btn-xs sm:btn-sm btn-ghost opacity-40 rounded-xl" disabled>
-                    <span class="hidden sm:inline">Sau</span> <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                </button>
-                {% endif %}
-            </div>
+    {% if show_raw_text %}
+    <div class="tt-seg max-w-xs mx-auto mb-6" role="group" aria-label="Chọn bản hiển thị">
+        <button type="button" id="btnModeVi" data-action="view-mode" data-mode="vi" aria-pressed="true">Tiếng Việt</button>
+        <button type="button" id="btnModeBilingual" data-action="view-mode" data-mode="bilingual" aria-pressed="false">Song ngữ</button>
+        <button type="button" id="btnModeRaw" data-action="view-mode" data-mode="raw" aria-pressed="false">Bản gốc</button>
+    </div>
+    {% endif %}
 
-            {% if show_raw_text %}
-            <!-- Mode Switcher -->
-            <div class="join bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/80 shadow-sm">
-                <button onclick="setViewMode('vi')" id="btnModeVi" class="btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3">Tiếng Việt</button>
-                <button onclick="setViewMode('bilingual')" id="btnModeBilingual" class="btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3">Song Ngữ</button>
-                <button onclick="setViewMode('raw')" id="btnModeRaw" class="btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3">Bản Gốc</button>
-            </div>
+    <div id="readerContentArea" class="tt-prose">
+        <div id="viewModeVi">
+            {% if chapter.content_vi %}
+                {% for paragraph in (chapter|chapter_body).split('\n') %}{% if paragraph.strip() %}
+                <p>{{ paragraph.strip() }}</p>
+                {% endif %}{% endfor %}
+            {% elif show_raw_text and chapter.content_raw %}
+                {% for paragraph in chapter.content_raw.split('\n') %}{% if paragraph.strip() %}
+                <p>{{ paragraph.strip() }}</p>
+                {% endif %}{% endfor %}
+            {% elif chapter.kind and chapter.kind != 'story' %}
+                <p class="tt-empty italic">Trang này không có nội dung truyện.</p>
+            {% else %}
+                <p class="tt-empty italic">Chương này chưa có nội dung. Bạn quay lại sau nhé.</p>
             {% endif %}
+        </div>
 
-            <!-- Right Actions: Mời Trà mini + Typography Settings Dropdown -->
-            <div class="flex items-center gap-1.5">
-                <button onclick="openDonateModal()" class="btn btn-xs sm:btn-sm btn-tea rounded-xl gap-1.5 text-xs font-semibold px-2.5 transition-all group" title="Mời trà dịch giả">
-                    <div class="tea-cup-wrapper">
-                        <svg class="tea-steam-wisp" viewBox="0 0 14 9" fill="none">
-                            <path class="tea-steam-path" d="M3 8 C1 5 5 4 3 1"/>
-                            <path class="tea-steam-path-2" d="M8 9 C6 6 10 5 8 1"/>
-                        </svg>
-                        <svg class="tea-cup-icon w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
-                            <path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                            <line x1="6" x2="6.01" y1="2" y2="2"/>
-                            <line x1="10" x2="10.01" y1="2" y2="2"/>
-                            <line x1="14" x2="14.01" y1="2" y2="2"/>
-                        </svg>
-                    </div>
-                    <span>Mời trà</span>
-                </button>
-
-                <div class="dropdown dropdown-end">
-                    <label tabindex="0" class="btn btn-xs sm:btn-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 gap-1.5 text-xs rounded-xl">
-                        <i data-lucide="type" class="w-3.5 h-3.5 text-emerald-400"></i>
-                        <span class="hidden sm:inline">Tùy chỉnh</span>
-                        <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400"></i>
-                    </label>
-                    <div tabindex="0" class="dropdown-content z-50 menu p-4 shadow-2xl bg-slate-900/95 backdrop-blur-xl border border-slate-700 rounded-3xl w-80 max-w-[calc(100vw-32px)] space-y-3.5 mt-2 text-slate-200">
-                        <!-- Font Family Selection -->
-                        <div>
-                            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Phông chữ đọc:</label>
-                            <div class="grid grid-cols-2 gap-1.5">
-                                <button onclick="setFontFamily('lora')" id="btnFontLora" class="btn btn-xs font-lora justify-start text-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Lora</button>
-                                <button onclick="setFontFamily('literata')" id="btnFontLiterata" class="btn btn-xs font-literata justify-start text-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Literata</button>
-                                <button onclick="setFontFamily('merriweather')" id="btnFontMerri" class="btn btn-xs font-merriweather justify-start text-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Merriweather</button>
-                                <button onclick="setFontFamily('bevietnam')" id="btnFontBe" class="btn btn-xs font-bevietnam justify-start text-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Be Vietnam Pro</button>
-                            </div>
-                        </div>
-
-                        <!-- Font Size -->
-                        <div>
-                            <div class="flex justify-between items-center mb-1">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cỡ chữ:</span>
-                                <span id="fontSizeDisplay" class="text-xs font-mono font-bold text-emerald-400">20px</span>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <button onclick="adjustFontSize(-2)" class="btn btn-xs btn-circle bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 font-bold">A-</button>
-                                <input type="range" min="15" max="30" value="20" id="fontSizeSlider" oninput="setFontSize(this.value)" class="range range-xs range-primary flex-1" />
-                                <button onclick="adjustFontSize(2)" class="btn btn-xs btn-circle bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 font-bold">A+</button>
-                            </div>
-                        </div>
-
-                        <!-- Line Height -->
-                        <div>
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Dãn dòng:</span>
-                            <div class="grid grid-cols-3 gap-1">
-                                <button onclick="setLineHeight('1.6')" id="btnLh16" class="btn btn-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Gọn (1.6)</button>
-                                <button onclick="setLineHeight('1.9')" id="btnLh19" class="btn btn-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Vừa (1.9)</button>
-                                <button onclick="setLineHeight('2.2')" id="btnLh22" class="btn btn-xs rounded-xl bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700">Thoáng (2.2)</button>
-                            </div>
-                        </div>
-
-                        <!-- Reader Theme -->
-                        <div>
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Màu nền giấy:</span>
-                            <div class="grid grid-cols-4 gap-1">
-                                <button onclick="setReaderTheme('dark')" id="btnThDark" class="btn btn-xs bg-slate-800 text-slate-200 hover:bg-slate-700 border-slate-700 rounded-xl text-xs font-bold">
-                                    🌙 Tối
-                                </button>
-                                <button onclick="setReaderTheme('oled')" id="btnThOled" class="btn btn-xs bg-black text-slate-300 hover:bg-slate-900 border-slate-800 rounded-xl text-xs font-bold">
-                                    🖤 OLED
-                                </button>
-                                <button onclick="setReaderTheme('sepia')" id="btnThSepia" class="btn btn-xs bg-[#fbf0d9] text-[#2d1d0e] hover:bg-[#ebdcc0] border-[#e8d7b8] rounded-xl text-xs font-bold">
-                                    📜 Sepia
-                                </button>
-                                <button onclick="setReaderTheme('light')" id="btnThLight" class="btn btn-xs bg-white text-slate-800 hover:bg-slate-100 border-slate-300 rounded-xl text-xs font-bold">
-                                    ☀️ Trắng
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+        {% if show_raw_text %}
+        <div id="viewModeBilingual" hidden>
+            {% if chapter.content_vi and chapter.content_raw %}
+                {% set vi_paras = (chapter|chapter_body).split('\n') %}
+                {% set raw_paras = chapter.content_raw.split('\n') %}
+                {% for i in range(vi_paras|length) %}{% if vi_paras[i].strip() %}
+                <div class="mb-5">
+                    <p class="!mb-1.5">{{ vi_paras[i].strip() }}</p>
+                    {% if i < raw_paras|length and raw_paras[i].strip() %}<p class="text-[0.8em] tt-muted pl-3 border-l-2 border-primary/50">{{ raw_paras[i].strip() }}</p>{% endif %}
                 </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Chapter Content Card (Paper Container) -->
-    <div id="readingContainer" class="reader-paper card shadow-2xl border p-6 sm:p-10 md:p-14 rounded-3xl theme-dark relative">
-        <!-- Title Header -->
-        <div class="text-center space-y-2 border-b pb-6 mb-8 border-current/15">
-            {% if chapter.kind and chapter.kind != 'story' %}
-            {# Chapter kind (scripts/clean_raw_content.py): never translated, still readable. #}
-            <span class="badge badge-sm bg-sky-500/20 text-sky-300 border border-sky-500/30">{{ 'Ảnh minh hoạ' if chapter.kind == 'image' else 'Lời tác giả' }}</span>
+                {% endif %}{% endfor %}
+            {% else %}
+                <p class="tt-empty italic">Chương này chưa có bản dịch nên chưa xem song ngữ được.</p>
             {% endif %}
-            <h1 id="chapterMainTitle" class="text-xl sm:text-2xl md:text-3xl font-black tracking-tight leading-snug font-heading reader-text">
-                {{ chapter.chapter_title_vi or chapter.chapter_title_raw }}
-            </h1>
-            
-            <p class="text-xs opacity-60 font-mono reader-text">
-                Tác phẩm: <a href="{{ novel_url(novel) }}" class="hover:underline font-bold text-emerald-400">{{ novel.title_vi or novel.title }}</a> • Chương {{ chapter.chapter_index }} / {{ novel.total_chapters }}
-            </p>
         </div>
-
-        <!-- Translation Notice Banner (If not yet translated) -->
-        {% if chapter.kind and chapter.kind != 'story' and chapter.status != 'completed' %}
-        <div class="p-4 border border-sky-500/30 rounded-2xl mb-6 text-center text-xs text-sky-200/80">
-            Đây là {{ 'trang ảnh minh hoạ' if chapter.kind == 'image' else 'lời tác giả gửi độc giả' }}, không phải nội dung truyện, nên không được dịch. Bạn có thể đọc tiếp chương sau.
-        </div>
-        {% elif chapter.status != 'completed' %}
-        <div id="notTranslatedBanner" class="p-5 bg-amber-950/80 border border-amber-500/40 rounded-2xl mb-6 space-y-3 text-center">
-            <div class="flex items-center justify-center gap-2 text-amber-300 font-bold text-sm">
-                <i data-lucide="alert-circle" class="w-5 h-5"></i>
-                <span>Chương này chưa có bản dịch</span>
-            </div>
-            <p class="text-xs text-amber-200/80 max-w-md mx-auto">
-                Chương chưa được dịch hoặc đang trong hàng đợi. Bạn có thể gửi yêu cầu để quản trị viên ưu tiên dịch.
-            </p>
-            <button onclick="requestChapterTranslation()" id="btnRequestTranslation" class="btn bg-amber-500 hover:bg-amber-600 text-white btn-sm gap-2 rounded-xl font-bold border-none shadow-md">
-                <i data-lucide="sparkles" class="w-4 h-4"></i> Yêu cầu dịch chương
-            </button>
+        <div id="viewModeRaw" hidden>
+            {% if chapter.content_raw %}
+                {% for paragraph in chapter.content_raw.split('\n') %}{% if paragraph.strip() %}
+                <p>{{ paragraph.strip() }}</p>
+                {% endif %}{% endfor %}
+            {% else %}
+                <p class="tt-empty italic">Chương này không có bản gốc.</p>
+            {% endif %}
         </div>
         {% endif %}
-
-        <!-- Reading Content Display -->
-        <div id="readerContentArea" class="font-lora text-lg leading-relaxed space-y-4 reader-text">
-            <!-- 1. Pure Vietnamese Mode -->
-            <div id="viewModeVi">
-                {% if chapter.content_vi %}
-                    {% for paragraph in (chapter|chapter_body).split('
-') %}
-                        {% if paragraph.strip() %}
-                        <p class="reading-paragraph">{{ paragraph.strip() }}</p>
-                        {% endif %}
-                    {% endfor %}
-                {% elif show_raw_text and chapter.content_raw %}
-                    {% for paragraph in chapter.content_raw.split('
-') %}
-                        {% if paragraph.strip() %}
-                        <p class="reading-paragraph">{{ paragraph.strip() }}</p>
-                        {% endif %}
-                    {% endfor %}
-                {% elif chapter.kind and chapter.kind != 'story' %}
-                    <p class="text-center py-12 opacity-50 italic">Trang này không có nội dung truyện.</p>
-                {% else %}
-                    <p class="text-center py-12 opacity-50 italic">Chương này chưa có bản dịch. Hãy bấm "Yêu cầu dịch chương" để quản trị viên ưu tiên dịch.</p>
-                {% endif %}
-            </div>
-
-            {% if show_raw_text %}
-            <!-- 2. Bilingual Mode (Song ngữ từng đoạn) -->
-            <div id="viewModeBilingual" class="hidden space-y-6">
-                {% if chapter.content_vi and chapter.content_raw %}
-                    {% set vi_paras = (chapter|chapter_body).split('
-') %}
-                    {% set raw_paras = chapter.content_raw.split('
-') %}
-                    {% for i in range(vi_paras|length) %}
-                        {% if vi_paras[i].strip() %}
-                        <div class="bilingual-block space-y-2 p-3.5 rounded-2xl bg-black/10 border border-current/10">
-                            <p class="reading-paragraph font-medium mb-1">{{ vi_paras[i].strip() }}</p>
-                            {% if i < raw_paras|length and raw_paras[i].strip() %}
-                            <p class="text-xs opacity-55 font-mono leading-normal pl-4 border-l-2 border-emerald-500/60">{{ raw_paras[i].strip() }}</p>
-                            {% endif %}
-                        </div>
-                        {% endif %}
-                    {% endfor %}
-                {% else %}
-                    <p class="text-center py-8 opacity-50 italic">Cần có cả bản dịch Tiếng Việt và bản gốc để hiển thị song ngữ.</p>
-                {% endif %}
-            </div>
-
-            <!-- 3. Pure Raw Chinese Mode -->
-            <div id="viewModeRaw" class="hidden">
-                {% if chapter.content_raw %}
-                    {% for paragraph in chapter.content_raw.split('
-') %}
-                        {% if paragraph.strip() %}
-                        <p class="reading-paragraph font-mono">{{ paragraph.strip() }}</p>
-                        {% endif %}
-                    {% endfor %}
-                {% else %}
-                    <p class="text-center py-8 opacity-50 italic">Không tìm thấy bản gốc tiếng Trung.</p>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
-
-        <!-- End of Chapter Tea Tribute Box (Quán Trà Đạo Hữu - Cuốn Hút & Tri Ân) -->
-        <div class="mt-12 p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-amber-950/40 via-slate-900/60 to-orange-950/30 border border-amber-500/30 shadow-xl space-y-4 text-center relative overflow-hidden">
-            <!-- Glow background -->
-            <div class="absolute -top-12 -right-12 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl pointer-events-none"></div>
-
-            <div class="relative z-10 space-y-2 max-w-lg mx-auto">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-2xl mx-auto shadow-lg shadow-amber-500/30">
-                    🍵
-                </div>
-                <h3 class="font-black text-base sm:text-lg text-amber-200 font-heading">
-                    Quán Trà Đạo Hữu • Tiếp Sức Dịch Giả
-                </h3>
-                <p class="text-xs text-slate-300 leading-relaxed">
-                    Đạo hữu vừa đọc xong <strong class="text-amber-400 font-mono">Chương {{ chapter.chapter_index }}</strong>. {% if chapter.status == 'completed' %}Nếu thấy bản dịch mượt mà và cuốn hút{% else %}Nếu thấy bộ truyện đáng đọc{% endif %}, hãy mời dịch giả một chén trà ấm nóng để tiếp thêm linh lực dịch bão chương nhé!
-                </p>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-center gap-2.5 relative z-10 pt-1">
-                <button onclick="openDonateModalWithTier(10000, 'Tách Trà Xanh (10k)')" class="btn btn-sm bg-slate-800/90 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 rounded-xl gap-1.5 font-bold transition-all">
-                    <span>🍵</span> 10.000đ
-                </button>
-                <button onclick="openDonateModalWithTier(20000, 'Ấm Trà Thơm (20k)')" class="btn btn-sm bg-slate-800/90 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 rounded-xl gap-1.5 font-bold transition-all">
-                    <span>🫖</span> 20.000đ
-                </button>
-                <button onclick="openDonateModalWithTier(50000, 'Bình Tiên Trà (50k)')" class="btn btn-sm bg-slate-800/90 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/40 rounded-xl gap-1.5 font-bold transition-all">
-                    <span>🍶</span> 50.000đ
-                </button>
-                <button onclick="openDonateModal()" class="btn btn-sm btn-tea rounded-xl gap-2 font-semibold transition-all group">
-                    <div class="tea-cup-wrapper">
-                        <svg class="tea-steam-wisp" viewBox="0 0 14 9" fill="none">
-                            <path class="tea-steam-path" d="M3 8 C1 5 5 4 3 1"/>
-                            <path class="tea-steam-path-2" d="M8 9 C6 6 10 5 8 1"/>
-                        </svg>
-                        <svg class="tea-cup-icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
-                            <path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                            <line x1="6" x2="6.01" y1="2" y2="2"/>
-                            <line x1="10" x2="10.01" y1="2" y2="2"/>
-                            <line x1="14" x2="14.01" y1="2" y2="2"/>
-                        </svg>
-                    </div>
-                    <span>Mời trà</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Bottom Chapter Navigation -->
-        <div class="border-t border-current/15 pt-8 mt-8 space-y-4">
-            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
-                    {% if prev_chapter %}
-                    <a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" class="btn btn-outline border-slate-700 text-slate-300 hover:bg-slate-800 btn-sm rounded-2xl gap-1">
-                        <i data-lucide="chevron-left" class="w-4 h-4"></i> Chương Trước
-                    </a>
-                    {% else %}
-                    <button class="btn btn-outline btn-sm opacity-40 rounded-2xl" disabled>
-                        <i data-lucide="chevron-left" class="w-4 h-4"></i> Chương Trước
-                    </button>
-                    {% endif %}
-
-                    <!-- In-page TOC button -->
-                    <button type="button" onclick="toggleChapterDrawer()" class="btn btn-ghost btn-sm text-slate-300 hover:text-emerald-400 hover:bg-slate-800 rounded-2xl gap-1.5" title="Mở danh sách chương (Phím M)">
-                        <i data-lucide="list" class="w-4 h-4 text-emerald-400"></i> Mục Lục
-                    </button>
-
-                    {% if next_chapter %}
-                    <a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" class="btn btn-primary btn-sm rounded-2xl gap-1 font-bold shadow-lg shadow-emerald-500/20 hover:scale-105 transition-all">
-                        Chương Sau <i data-lucide="chevron-right" class="w-4 h-4"></i>
-                    </a>
-                    {% else %}
-                    <button class="btn btn-primary btn-sm opacity-40 rounded-2xl" disabled>
-                        Hết Chương
-                    </button>
-                    {% endif %}
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <button onclick="document.getElementById('chap_comment_modal').showModal()" class="btn btn-ghost btn-sm text-slate-300 hover:text-emerald-400 gap-1.5 rounded-2xl">
-                        <i data-lucide="message-square" class="w-4 h-4"></i>
-                        <span>Bình Luận</span>
-                    </button>
-                    <button onclick="scrollToTop()" class="btn btn-ghost btn-sm text-slate-300 hover:text-white gap-1 rounded-2xl">
-                        <i data-lucide="arrow-up" class="w-4 h-4"></i> Lên đầu
-                    </button>
-                </div>
-            </div>
-            <p class="text-center text-[11px] text-slate-500 font-mono pt-2">
-                Phím tắt: ← / → (Chuyển chương) • M (Mục lục chương) • Z (Zen Mode)
-            </p>
-        </div>
     </div>
+
+    <nav class="mt-12 grid grid-cols-2 gap-3" aria-label="Chuyển chương">
+        {% if prev_chapter %}
+        <a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" rel="prev" class="btn btn-outline border-base-300 gap-1.5"><i data-lucide="chevron-left" class="w-4 h-4"></i> Chương trước</a>
+        {% else %}<span class="btn btn-disabled" aria-disabled="true">Đây là chương đầu</span>{% endif %}
+        {% if next_chapter %}
+        <a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" rel="next" class="btn btn-primary gap-1.5">Chương sau <i data-lucide="chevron-right" class="w-4 h-4"></i></a>
+        {% else %}<a href="{{ novel_url(novel) }}" class="btn btn-outline border-base-300">Hết chương mới, về trang truyện</a>{% endif %}
+    </nav>
+
+    <section class="tt-card mt-8 p-5 sm:p-6 text-center space-y-3" aria-labelledby="teaHeading">
+        <div class="text-4xl" aria-hidden="true">🍵</div>
+        <h2 id="teaHeading" class="tt-h2">Đọc xong chương {{ chapter.chapter_index }} rồi nè!</h2>
+        <p class="text-sm tt-muted max-w-md mx-auto">
+            {% if is_translated %}Nếu thấy bản dịch dễ đọc và truyện cuốn, bạn mời Tìm Truyện một ly trà nhé. Mỗi ly giúp web trả phí máy chủ và phí dịch chương mới.{% else %}Nếu thấy Tìm Truyện có ích, bạn mời web một ly trà nhé. Mỗi ly giúp web trả phí máy chủ và phí dịch chương mới.{% endif %}
+            Không mời cũng không sao, chương sau vẫn đang chờ bạn đó!
+        </p>
+        <div class="grid grid-cols-3 gap-2 max-w-sm mx-auto">
+            <button type="button" class="tt-tea" data-action="tea-open" data-tier="0"><span class="text-2xl" aria-hidden="true">🍵</span><span>Tách trà xanh</span><b class="tt-num">10k</b></button>
+            <button type="button" class="tt-tea" data-action="tea-open" data-tier="1"><span class="text-2xl" aria-hidden="true">🫖</span><span>Ấm trà thơm</span><b class="tt-num">20k</b></button>
+            <button type="button" class="tt-tea" data-action="tea-open" data-tier="2"><span class="text-2xl" aria-hidden="true">🏺</span><span>Bình tiên trà</span><b class="tt-num">50k</b></button>
+        </div>
+    </section>
+
+    <div class="mt-6 flex flex-wrap justify-center gap-2 text-sm">
+        <button type="button" class="btn btn-ghost btn-sm gap-1.5" data-action="chapter-comment"><i data-lucide="message-square" class="w-4 h-4"></i> Bình luận chương này</button>
+        <button type="button" class="btn btn-ghost btn-sm gap-1.5" data-action="scroll-top"><i data-lucide="arrow-up" class="w-4 h-4"></i> Lên đầu chương</button>
+    </div>
+    <p class="hidden md:block text-center text-xs tt-faint mt-4">Phím tắt: ← → chuyển chương • M mục lục • S chỉnh chữ</p>
+</article>
+
+<nav class="tt-reader-bar tt-reader-bottom" aria-label="Điều khiển đọc">
+    <div class="mx-auto max-w-xl h-[var(--tt-bottom-h)] px-2 grid grid-cols-4 items-center text-xs">
+        {% if prev_chapter %}
+        <a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" class="flex flex-col items-center gap-0.5 tt-muted" aria-label="Chương trước (phím ←)"><i data-lucide="chevron-left" class="w-5 h-5"></i><span>Trước</span></a>
+        {% else %}<span class="flex flex-col items-center gap-0.5 tt-faint opacity-50" aria-disabled="true"><i data-lucide="chevron-left" class="w-5 h-5"></i><span>Trước</span></span>{% endif %}
+        <button type="button" class="flex flex-col items-center gap-0.5 tt-muted" data-action="reader-toc"><i data-lucide="list" class="w-5 h-5"></i><span>Mục lục</span></button>
+        <button type="button" class="flex flex-col items-center gap-0.5 tt-muted" data-action="reader-settings"><i data-lucide="type" class="w-5 h-5"></i><span>Chữ & nền</span></button>
+        {% if next_chapter %}
+        <a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" class="flex flex-col items-center gap-0.5 text-primary font-semibold" aria-label="Chương sau (phím →)"><i data-lucide="chevron-right" class="w-5 h-5"></i><span>Sau</span></a>
+        {% else %}<span class="flex flex-col items-center gap-0.5 tt-faint opacity-50" aria-disabled="true"><i data-lucide="chevron-right" class="w-5 h-5"></i><span>Sau</span></span>{% endif %}
+    </div>
+</nav>
+
+<div id="resumeBar" class="tt-resume" hidden>
+    <span>Đọc tiếp chỗ bạn đang dừng?</span>
+    <button type="button" class="btn btn-primary btn-xs rounded-full" data-action="resume-position">Đọc tiếp</button>
+    <button type="button" class="btn btn-ghost btn-xs btn-circle" data-action="dismiss-resume" aria-label="Bỏ qua">✕</button>
 </div>
 
-<!-- Modal Bình Luận Chương -->
-<dialog id="chap_comment_modal" class="modal modal-bottom sm:modal-middle backdrop-blur-md">
-    <div class="modal-box bg-slate-900/95 border border-slate-700 max-w-lg rounded-3xl p-6 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 class="font-bold text-base text-slate-100 flex items-center gap-2 font-heading">
-                <i data-lucide="message-square" class="w-4 h-4 text-emerald-400"></i>
-                Bình Luận Chương {{ chapter.chapter_index }}
-            </h3>
-            <button onclick="document.getElementById('chap_comment_modal').close()" class="btn btn-ghost btn-xs btn-circle text-slate-400">✕</button>
+<dialog id="reader_settings" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box tt-sheet space-y-5">
+        <div class="flex items-center justify-between">
+            <h2 class="tt-h2">Chữ và màu nền</h2>
+            <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="close-dialog" aria-label="Đóng">✕</button>
         </div>
-
-        <form id="postChapCommentForm" onsubmit="handlePostChapComment(event)" class="space-y-3">
-            <div class="flex gap-2">
-                <input type="text" id="chapCommentName" value="Đạo Hữu Vô Danh" placeholder="Đạo hiệu..." class="input input-bordered input-xs rounded-xl bg-slate-800 border-slate-700 text-slate-200 text-xs w-36" />
-                <input type="hidden" id="chapCommentAvatar" value="🧙‍♂️" />
-                <span class="text-xs text-slate-400 self-center">🧙‍♂️</span>
+        <div class="space-y-2">
+            <p class="tt-eyebrow">Màu nền</p>
+            <div class="grid grid-cols-4 gap-2">
+                <button type="button" class="tt-swatch tt-swatch-tim" data-action="theme" data-theme-set="tim" aria-pressed="false">Tối</button>
+                <button type="button" class="tt-swatch tt-swatch-tim-black" data-action="theme" data-theme-set="tim-black" aria-pressed="false">Đen</button>
+                <button type="button" class="tt-swatch tt-swatch-tim-sepia" data-action="theme" data-theme-set="tim-sepia" aria-pressed="false">Giấy cũ</button>
+                <button type="button" class="tt-swatch tt-swatch-tim-light" data-action="theme" data-theme-set="tim-light" aria-pressed="false">Sáng</button>
             </div>
+        </div>
+        <div class="space-y-2">
+            <p class="tt-eyebrow">Phông chữ</p>
+            <div class="tt-seg" role="group" aria-label="Phông chữ">
+                <button type="button" data-pref="fontFamily" data-value="lora" style="font-family:'Lora',serif">Lora</button>
+                <button type="button" data-pref="fontFamily" data-value="literata" style="font-family:'Literata',serif">Literata</button>
+                <button type="button" data-pref="fontFamily" data-value="merriweather" style="font-family:'Merriweather',serif">Merri</button>
+                <button type="button" data-pref="fontFamily" data-value="bevietnam" style="font-family:'Be Vietnam Pro',sans-serif">Không chân</button>
+            </div>
+        </div>
+        <div class="space-y-2">
+            <div class="flex items-center justify-between"><p class="tt-eyebrow">Cỡ chữ</p><span id="fontSizeDisplay" class="text-sm font-semibold tt-num">20px</span></div>
+            <div class="flex items-center gap-3">
+                <button type="button" class="btn btn-sm btn-circle btn-ghost" data-action="font-size" data-step="-1" aria-label="Chữ nhỏ hơn">A−</button>
+                <input type="range" min="15" max="30" value="20" id="fontSizeSlider" class="range range-primary range-sm flex-1" aria-label="Cỡ chữ">
+                <button type="button" class="btn btn-sm btn-circle btn-ghost text-lg" data-action="font-size" data-step="1" aria-label="Chữ to hơn">A+</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+            <div class="space-y-2">
+                <p class="tt-eyebrow">Giãn dòng</p>
+                <div class="tt-seg" role="group" aria-label="Giãn dòng">
+                    <button type="button" data-pref="lineHeight" data-value="1.6">Gọn</button>
+                    <button type="button" data-pref="lineHeight" data-value="1.9">Vừa</button>
+                    <button type="button" data-pref="lineHeight" data-value="2.2">Thoáng</button>
+                </div>
+            </div>
+            <div class="space-y-2">
+                <p class="tt-eyebrow">Khổ chữ</p>
+                <div class="tt-seg" role="group" aria-label="Độ rộng khổ chữ">
+                    <button type="button" data-pref="width" data-value="narrow">Hẹp</button>
+                    <button type="button" data-pref="width" data-value="normal">Vừa</button>
+                    <button type="button" data-pref="width" data-value="wide">Rộng</button>
+                </div>
+            </div>
+        </div>
+        <div class="space-y-2">
+            <p class="tt-eyebrow">Căn lề</p>
+            <div class="tt-seg" role="group" aria-label="Căn lề">
+                <button type="button" data-pref="align" data-value="left">Thẳng trái</button>
+                <button type="button" data-pref="align" data-value="justify">Đều hai bên</button>
+            </div>
+        </div>
+        <label class="flex items-center justify-between gap-3 text-sm cursor-pointer">
+            <span>Tự ẩn thanh điều khiển khi cuộn xuống</span>
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" id="autoHideBars">
+        </label>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
+</dialog>
 
-            <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label>Website <input type="text" id="chapCommentWebsite" name="website" tabindex="-1" autocomplete="off" /></label></div>
-            {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
-            <textarea id="chapCommentContent" required placeholder="Cảm nghĩ của đạo hữu về tình tiết chương này..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-800 border-slate-700 text-slate-200 w-full min-h-[75px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
-
-            <div class="modal-action border-t border-slate-800 pt-3">
-                <button type="button" onclick="document.getElementById('chap_comment_modal').close()" class="btn btn-ghost btn-sm rounded-xl text-slate-400">Hủy</button>
-                <button type="submit" id="btnSubmitChapComment" class="btn btn-primary btn-sm rounded-xl font-bold shadow-md shadow-emerald-500/20">Đăng Bình Luận</button>
+<dialog id="chap_comment_modal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box tt-sheet space-y-4">
+        <div class="flex items-center justify-between">
+            <h2 class="tt-h2">Bình luận chương {{ chapter.chapter_index }}</h2>
+            <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="close-dialog" aria-label="Đóng">✕</button>
+        </div>
+        <form id="postChapCommentForm" class="space-y-3">
+            <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label>Website <input type="text" id="chapCommentWebsite" name="website" tabindex="-1" autocomplete="off"></label></div>
+            <label class="sr-only" for="chapCommentName">Tên của bạn</label>
+            <input type="text" id="chapCommentName" value="{{ (current_user.display_name or current_user.username) if is_user_authenticated else 'Bạn đọc' }}" maxlength="60" placeholder="Tên của bạn" class="input input-bordered input-sm w-48">
+            <input type="hidden" id="chapCommentAvatar" value="{{ current_user.avatar if is_user_authenticated and current_user.avatar else '🧙‍♂️' }}">
+            {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="auto"></div>{% endif %}
+            <label class="sr-only" for="chapCommentContent">Bình luận</label>
+            <textarea id="chapCommentContent" required maxlength="2000" rows="3" placeholder="Bạn nghĩ gì về chương này?" class="textarea textarea-bordered w-full"></textarea>
+            <div class="flex justify-end gap-2">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Huỷ</button>
+                <button type="submit" id="btnSubmitChapComment" class="btn btn-primary btn-sm">Đăng bình luận</button>
             </div>
         </form>
     </div>
-    <form method="dialog" class="modal-backdrop bg-black/70">
-        <button>close</button>
-    </form>
+    <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
 </dialog>
 
-<!-- ========================================== -->
-<!-- IN-READER CHAPTER DRAWER (MỤC LỤC CHƯƠNG) -->
-<!-- ========================================== -->
-<!-- Backdrop -->
-<div id="chapterDrawerBackdrop" onclick="toggleChapterDrawer(false)" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity duration-300 opacity-0 pointer-events-none"></div>
-
-<!-- Sliding Sidebar Panel -->
-<aside id="chapterDrawer" class="fixed top-0 right-0 bottom-0 w-full sm:w-[440px] md:w-[480px] bg-slate-900/95 backdrop-blur-2xl border-l border-slate-700/80 shadow-2xl z-50 flex flex-col transform translate-x-full transition-transform duration-300 ease-out">
-    <!-- Drawer Header -->
-    <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-950/70">
+<div id="chapterDrawerBackdrop" class="tt-scrim" data-action="reader-toc-close"></div>
+<aside id="chapterDrawer" class="tt-drawer" aria-label="Mục lục" aria-hidden="true">
+    <div class="p-4 border-b border-base-300 flex items-center justify-between gap-3">
         <div class="min-w-0">
-            <div class="flex items-center gap-2">
-                <i data-lucide="list-ordered" class="w-4 h-4 text-emerald-400"></i>
-                <h3 class="font-black text-sm sm:text-base text-slate-100 font-heading truncate">Mục Lục Chương</h3>
-            </div>
-            <p class="text-[11px] text-slate-400 truncate mt-0.5">{{ novel.title_vi or novel.title }} • <span id="drawerHeaderCount">{{ novel.total_chapters }}</span> chương</p>
+            <h2 class="tt-h2">Mục lục</h2>
+            <p class="text-xs tt-muted truncate">{{ novel_title }} • <span id="drawerHeaderCount" class="tt-num">{{ novel.total_chapters or 0 }}</span> chương</p>
         </div>
-        <div class="flex items-center gap-1.5 flex-shrink-0">
-            <button onclick="scrollToActiveChapter()" class="btn btn-ghost btn-xs text-emerald-400 hover:bg-emerald-500/10 rounded-xl gap-1 text-[11px]" title="Cuộn tới chương đang đọc">
-                <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
-                <span class="hidden sm:inline">Chương này</span>
-            </button>
-            <button onclick="toggleChapterDrawer(false)" class="btn btn-ghost btn-xs btn-circle text-slate-400 hover:text-white" title="Đóng mục lục (Esc hoặc phím M)">
-                <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
+        <div class="flex items-center gap-1 shrink-0">
+            <button type="button" class="btn btn-ghost btn-xs gap-1" data-action="reader-toc-current"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i> Chương này</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="reader-toc-close" aria-label="Đóng mục lục">✕</button>
         </div>
     </div>
-
-    <!-- Search & Fast Range Jump Filter Bar -->
-    <div class="p-3 sm:px-4 sm:py-3 border-b border-slate-800/80 bg-slate-900/80 space-y-2.5">
-        <div class="relative">
-            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input type="text" id="chapterSearchInput" oninput="filterChapters(this.value)" placeholder="Tìm số chương hoặc tên (vd: 25, kiếm ý)..." class="input input-sm w-full pl-8 pr-8 bg-slate-800/90 border-slate-700/80 rounded-xl text-xs text-slate-200 focus:border-emerald-500 focus:outline-none" />
-            <button id="btnClearChapSearch" onclick="clearChapterSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs p-1">✕</button>
+    <div class="p-3 border-b border-base-300 space-y-2">
+        <div class="tt-search">
+            <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
+            <input type="search" id="chapterSearchInput" placeholder="Gõ số chương hoặc tên chương" aria-label="Tìm chương">
         </div>
-
-        <!-- Chapter Range Quick Jump Filter Chips -->
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] scrollbar-thin" id="chapterRangeChipsContainer">
-            <button type="button" onclick="resetChapterRangeFilter()" id="btnRangeAll" class="range-chip-btn active flex-shrink-0 px-2.5 py-1 rounded-xl bg-emerald-500 text-slate-950 font-bold border border-emerald-500 transition-all text-[11px]">
-                Tất cả (<span id="rangeAllCount">{{ novel.total_chapters }}</span>)
-            </button>
-            <!-- Generated dynamically by JS -->
-        </div>
+        <div id="chapterRangeChipsContainer" class="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Nhảy theo khoảng chương"></div>
     </div>
-
-    <!-- Chapter List Content -->
-    <div id="chapterDrawerList" class="flex-1 overflow-y-auto p-2 sm:p-3 space-y-1">
-        <!-- Loading State -->
-        <div id="drawerLoadingState" class="flex flex-col items-center justify-center py-16 text-slate-400 space-y-3">
-            <span class="loading loading-spinner loading-md text-emerald-400"></span>
-            <span class="text-xs">Đang tải danh sách chương...</span>
+    <div id="chapterDrawerList" class="flex-1 overflow-y-auto p-2">
+        <div id="drawerLoadingState" class="space-y-2 p-2" aria-label="Đang tải mục lục">
+            <div class="tt-skeleton h-8"></div><div class="tt-skeleton h-8"></div><div class="tt-skeleton h-8"></div>
         </div>
-
-        <!-- Empty State -->
-        <div id="drawerEmptyState" class="hidden text-center py-12 text-slate-500 text-xs italic">
-            Chưa có danh sách chương nào.
-        </div>
-
-        <!-- Items Container -->
-        <div id="drawerItemsContainer" class="space-y-1 divide-y divide-slate-800/40">
-            <!-- Populated via API -->
-        </div>
+        <p id="drawerEmptyState" class="tt-empty text-sm" hidden>Truyện này chưa có chương nào.</p>
+        <div id="drawerItemsContainer" class="flex flex-col"></div>
     </div>
-
-    <!-- Drawer Footer -->
-    <div class="p-3 sm:px-4 sm:py-3 border-t border-slate-800 bg-slate-950/90 text-[11px] text-slate-400 flex items-center justify-between">
-        <span id="drawerVisibleCount" class="font-mono text-slate-300">{{ novel.total_chapters }} chương</span>
-        <span class="text-slate-500 font-mono text-[10px]">Phím tắt: M (Mục lục) • Esc (Đóng)</span>
-    </div>
+    <p class="p-3 border-t border-base-300 text-xs tt-muted"><span id="drawerVisibleCount" class="tt-num">{{ novel.total_chapters or 0 }} chương</span></p>
 </aside>
 {% endblock %}
 
@@ -462,622 +277,308 @@
     const NOVEL_ID = {{ novel.id }};
     const NOVEL_URL = {{ novel_url(novel)|tojson }};
     const CURRENT_CHAP_INDEX = {{ chapter.chapter_index }};
-    let chaptersCache = null;
-    let isDrawerLoading = false;
+    const RAW_ENABLED = {{ 'true' if show_raw_text else 'false' }};
+    const PREV_URL = {{ (chapter_url(novel, prev_chapter.chapter_index) if prev_chapter else '')|tojson }};
+    const NEXT_URL = {{ (chapter_url(novel, next_chapter.chapter_index) if next_chapter else '')|tojson }};
+    const body = document.body;
 
-    const DEFAULT_PREFS = {
-        fontFamily: 'lora',
-        fontSize: 20,
-        lineHeight: '1.9',
-        theme: 'dark',
-        viewMode: 'vi'
-    };
-
+    // ----- Reading preferences (this device only) -----
+    const FONTS = { lora: 'Lora', literata: 'Literata', merriweather: 'Merriweather', bevietnam: 'Be Vietnam Pro' };
+    const WIDTHS = { narrow: '36rem', normal: '44rem', wide: '54rem' };
+    const DEFAULT_PREFS = { fontFamily: 'lora', fontSize: 20, lineHeight: '1.9', width: 'normal', align: 'left', viewMode: 'vi', autoHide: true };
     function getPreferences() {
-        try {
-            return JSON.parse(localStorage.getItem('reader_prefs')) || DEFAULT_PREFS;
-        } catch (e) {
-            return DEFAULT_PREFS;
-        }
+        const stored = readJSON('reader_prefs', {});
+        return Object.assign({}, DEFAULT_PREFS, stored && typeof stored === 'object' ? stored : {});
     }
-
-    function savePreferences(prefs) {
-        localStorage.setItem('reader_prefs', JSON.stringify(prefs));
-    }
-
+    function savePreferences(prefs) { writeJSON('reader_prefs', Object.assign(readJSON('reader_prefs', {}) || {}, prefs)); }
     function applyPreferences() {
         const prefs = getPreferences();
-        const container = document.getElementById('readingContainer');
-        const contentArea = document.getElementById('readerContentArea');
-
-        // Apply Font Family
-        contentArea.classList.remove('font-lora', 'font-literata', 'font-merriweather', 'font-bevietnam');
-        contentArea.classList.add(`font-${prefs.fontFamily}`);
-
-        ['lora', 'literata', 'merriweather', 'bevietnam'].forEach(f => {
-            const btn = document.getElementById(`btnFont${f === 'merriweather' ? 'Merri' : (f === 'bevietnam' ? 'Be' : f.charAt(0).toUpperCase() + f.slice(1))}`);
-            if (btn) {
-                if (f === prefs.fontFamily) {
-                    btn.classList.add('bg-emerald-500', 'text-white', 'border-emerald-500');
-                } else {
-                    btn.classList.remove('bg-emerald-500', 'text-white', 'border-emerald-500');
-                }
-            }
+        const size = Math.min(30, Math.max(15, Number(prefs.fontSize) || 20));
+        const style = document.documentElement.style;
+        style.setProperty('--reader-font', `'${FONTS[prefs.fontFamily] || 'Lora'}'`);
+        style.setProperty('--reader-size', size + 'px');
+        style.setProperty('--reader-leading', ['1.6', '1.9', '2.2'].includes(String(prefs.lineHeight)) ? prefs.lineHeight : '1.9');
+        style.setProperty('--reader-width', WIDTHS[prefs.width] || WIDTHS.normal);
+        style.setProperty('--reader-align', prefs.align === 'justify' ? 'justify' : 'left');
+        document.getElementById('fontSizeSlider').value = size;
+        document.getElementById('fontSizeDisplay').textContent = size + 'px';
+        document.getElementById('autoHideBars').checked = prefs.autoHide !== false;
+        document.querySelectorAll('[data-pref]').forEach(button => {
+            button.setAttribute('aria-pressed', String(String(prefs[button.dataset.pref]) === button.dataset.value));
         });
-
-        // Apply Font Size
-        contentArea.style.fontSize = `${prefs.fontSize}px`;
-        const slider = document.getElementById('fontSizeSlider');
-        const display = document.getElementById('fontSizeDisplay');
-        if (slider) slider.value = prefs.fontSize;
-        if (display) display.innerText = `${prefs.fontSize}px`;
-
-        // Apply Line Height
-        contentArea.style.lineHeight = prefs.lineHeight;
-        ['1.6', '1.9', '2.2'].forEach(lh => {
-            const btn = document.getElementById(`btnLh${lh.replace('.', '')}`);
-            if (btn) {
-                if (lh === prefs.lineHeight) {
-                    btn.classList.add('bg-emerald-500', 'text-white', 'border-emerald-500');
-                } else {
-                    btn.classList.remove('bg-emerald-500', 'text-white', 'border-emerald-500');
-                }
-            }
-        });
-
-        // Apply Theme
-        container.classList.remove('theme-sepia', 'theme-light', 'theme-dark', 'theme-oled');
-        container.classList.add(`theme-${prefs.theme}`);
-
-        ['dark', 'oled', 'sepia', 'light'].forEach(th => {
-            const btn = document.getElementById(`btnTh${th.charAt(0).toUpperCase() + th.slice(1)}`);
-            if (btn) {
-                if (th === prefs.theme) {
-                    btn.classList.add('ring-2', 'ring-emerald-500');
-                } else {
-                    btn.classList.remove('ring-2', 'ring-emerald-500');
-                }
-            }
-        });
-
-        // Apply View Mode
         setViewMode(prefs.viewMode, false);
     }
-
-    function setFontFamily(font) {
-        const prefs = getPreferences();
-        prefs.fontFamily = font;
-        savePreferences(prefs);
-        applyPreferences();
-    }
-
-    function setFontSize(val) {
-        const prefs = getPreferences();
-        prefs.fontSize = parseInt(val);
-        savePreferences(prefs);
-        applyPreferences();
-    }
-
-    function adjustFontSize(delta) {
-        const prefs = getPreferences();
-        prefs.fontSize = Math.min(32, Math.max(14, prefs.fontSize + delta));
-        savePreferences(prefs);
-        applyPreferences();
-    }
-
-    function setLineHeight(lh) {
-        const prefs = getPreferences();
-        prefs.lineHeight = lh;
-        savePreferences(prefs);
-        applyPreferences();
-    }
-
-    function setReaderTheme(theme) {
-        const prefs = getPreferences();
-        prefs.theme = theme;
-        savePreferences(prefs);
-        applyPreferences();
-    }
-
-    const RAW_ENABLED = {{ 'true' if show_raw_text else 'false' }};
+    function setPreference(key, value) { savePreferences({ [key]: value }); applyPreferences(); }
+    function setFontSize(value) { setPreference('fontSize', Math.min(30, Math.max(15, Number(value) || 20))); }
+    function adjustFontSize(delta) { setFontSize(getPreferences().fontSize + delta); }
 
     function setViewMode(mode, save = true) {
-        if (!RAW_ENABLED) mode = 'vi';
-        document.getElementById('viewModeVi').classList.add('hidden');
-        document.getElementById('viewModeBilingual')?.classList.add('hidden');
-        document.getElementById('viewModeRaw')?.classList.add('hidden');
-
-        ['btnModeVi', 'btnModeBilingual', 'btnModeRaw'].forEach(id => {
-            const btn = document.getElementById(id);
-            if (!btn) return;
-            btn.className = 'btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3';
+        if (!RAW_ENABLED || !['vi', 'bilingual', 'raw'].includes(mode)) mode = 'vi';
+        const panels = { vi: 'viewModeVi', bilingual: 'viewModeBilingual', raw: 'viewModeRaw' };
+        Object.entries(panels).forEach(([key, id]) => {
+            const panel = document.getElementById(id);
+            if (panel) panel.hidden = key !== mode;
         });
+        document.querySelectorAll('[data-action="view-mode"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+        if (save) savePreferences({ viewMode: mode });
+    }
 
-        if (mode === 'vi') {
-            document.getElementById('viewModeVi').classList.remove('hidden');
-            const viButton = document.getElementById('btnModeVi');
-            if (viButton) viButton.className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
-        } else if (mode === 'bilingual') {
-            document.getElementById('viewModeBilingual')?.classList.remove('hidden');
-            document.getElementById('btnModeBilingual').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
-        } else if (mode === 'raw') {
-            document.getElementById('viewModeRaw')?.classList.remove('hidden');
-            document.getElementById('btnModeRaw').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-pref]');
+        if (button) setPreference(button.dataset.pref, button.dataset.value);
+    });
+    document.getElementById('fontSizeSlider').addEventListener('input', event => setFontSize(event.target.value));
+    document.getElementById('autoHideBars').addEventListener('change', event => {
+        savePreferences({ autoHide: event.target.checked });
+        if (!event.target.checked) showBars();
+    });
+    Object.assign(ttActions, {
+        'reader-settings': () => document.getElementById('reader_settings').showModal(),
+        'font-size': (button) => adjustFontSize(Number(button.dataset.step)),
+        'view-mode': (button) => setViewMode(button.dataset.mode),
+        'chapter-comment': () => document.getElementById('chap_comment_modal').showModal(),
+        'request-chapter': () => requestChapterTranslation(),
+        'tea-open': (button) => {
+            openDonateModal();
+            const tier = document.querySelectorAll('#donate_modal [data-action="tea-tier"]')[Number(button.dataset.tier)];
+            if (tier) tier.click();
+        },
+    });
+
+    // ----- Bars: hide while reading down, come back when scrolling up or tapping the page -----
+    let lastScroll = window.scrollY;
+    function showBars() { body.dataset.bars = 'shown'; }
+    function updateProgress() {
+        const total = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+        const ratio = total > 0 ? Math.min(1, window.scrollY / total) : 0;
+        document.getElementById('readingProgressBar').style.width = (ratio * 100) + '%';
+        return ratio;
+    }
+    let saveTimer = null;
+    window.addEventListener('scroll', () => {
+        const y = window.scrollY;
+        const ratio = updateProgress();
+        if (getPreferences().autoHide !== false && !isDrawerOpen) {
+            if (y > lastScroll + 8 && y > 160) body.dataset.bars = 'hidden';
+            else if (y < lastScroll - 8 || ratio > 0.97) showBars();
         }
+        lastScroll = y;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => savePosition(ratio), 400);
+        if (ratio > 0.1) document.getElementById('resumeBar').hidden = true;
+    }, { passive: true });
+    document.getElementById('readerContentArea').addEventListener('click', () => {
+        if (window.getSelection && String(window.getSelection())) return;
+        body.dataset.bars = body.dataset.bars === 'hidden' ? 'shown' : 'hidden';
+    });
 
-        if (save) {
-            const prefs = getPreferences();
-            prefs.viewMode = mode;
-            savePreferences(prefs);
-        }
+    // ----- Where you stopped in this chapter (this device only) -----
+    function savePosition(ratio) {
+        const positions = readJSON('reader_pos', {}) || {};
+        positions[String(NOVEL_ID)] = { chapter_index: CURRENT_CHAP_INDEX, ratio: Math.round(ratio * 1000) / 1000, savedAt: Date.now() };
+        const keys = Object.keys(positions);
+        if (keys.length > 200) keys.sort((a, b) => (positions[a].savedAt || 0) - (positions[b].savedAt || 0)).slice(0, keys.length - 200).forEach(key => delete positions[key]);
+        writeJSON('reader_pos', positions);
+    }
+    function offerResume() {
+        const saved = (readJSON('reader_pos', {}) || {})[String(NOVEL_ID)];
+        if (!saved || saved.chapter_index !== CURRENT_CHAP_INDEX || !(saved.ratio > 0.05 && saved.ratio < 0.97) || location.hash) return;
+        const bar = document.getElementById('resumeBar');
+        bar.hidden = false;
+        ttActions['resume-position'] = () => {
+            const total = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            window.scrollTo({ top: total * saved.ratio, behavior: 'smooth' });
+            bar.hidden = true;
+        };
+        ttActions['dismiss-resume'] = () => { bar.hidden = true; };
+        setTimeout(() => { bar.hidden = true; }, 12000);
     }
 
-    // =======================================================
-    // ZEN MODE LOGIC (MẶC ĐỊNH BẬT ĐỂ ĐỌC TẬP TRUNG TỐI ĐA)
-    // =======================================================
-    let isZenMode = false;
-
-    function getZenModePref() {
-        const stored = localStorage.getItem('reader_zen_mode');
-        // Mặc định bật khi lần đầu vào trang (hoặc stored === 'true')
-        return stored === null ? true : stored === 'true';
-    }
-
-    function setZenModePref(val) {
-        localStorage.setItem('reader_zen_mode', val ? 'true' : 'false');
-    }
-
-    function applyZenMode(enabled, notify = false) {
-        isZenMode = enabled;
-        const nav = document.querySelector('nav');
-        const footer = document.querySelector('footer');
-        const floatingWidget = document.querySelector('.floating-tea-widget');
-        const btnZenMode = document.getElementById('btnZenMode');
-        const iconZenMode = document.getElementById('iconZenMode');
-        const textZenMode = document.getElementById('textZenMode');
-        const mainContainer = document.querySelector('main');
-
-        if (isZenMode) {
-            if (nav) nav.classList.add('hidden');
-            if (footer) footer.classList.add('hidden');
-            if (floatingWidget) floatingWidget.classList.add('hidden');
-            if (mainContainer) mainContainer.classList.add('pt-2');
-
-            if (btnZenMode) {
-                btnZenMode.className = 'btn btn-xs gap-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/20 text-emerald-300 font-bold shadow-sm shadow-emerald-500/20 transition-all';
-            }
-            if (iconZenMode) iconZenMode.setAttribute('data-lucide', 'minimize-2');
-            if (textZenMode) textZenMode.innerText = 'Zen Mode: Bật';
-            if (notify) showToast('Đã bật Zen Mode - Đọc tập trung (Phím Z)', 'info', 'maximize-2');
-        } else {
-            if (nav) nav.classList.remove('hidden');
-            if (footer) footer.classList.remove('hidden');
-            if (floatingWidget) floatingWidget.classList.remove('hidden');
-            if (mainContainer) mainContainer.classList.remove('pt-2');
-
-            if (btnZenMode) {
-                btnZenMode.className = 'btn btn-ghost btn-xs gap-1.5 rounded-xl border border-transparent text-slate-400 hover:text-white transition-all';
-            }
-            if (iconZenMode) iconZenMode.setAttribute('data-lucide', 'maximize-2');
-            if (textZenMode) textZenMode.innerText = 'Zen Mode';
-            if (notify) showToast('Đã tắt Zen Mode', 'info');
-        }
-        lucide.createIcons();
-    }
-
-    function toggleZenMode() {
-        const nextState = !isZenMode;
-        setZenModePref(nextState);
-        applyZenMode(nextState, true);
-    }
-
-    // =======================================================
-    // IN-READER CHAPTER DRAWER (MỤC LỤC CHƯƠNG GỌI API)
-    // =======================================================
+    // ----- Chapter drawer: fetched on demand, rendered with DOM methods only -----
+    let chaptersCache = null;
     let isDrawerOpen = false;
-
     async function fetchNovelChapters(forceReload = false) {
-        if (chaptersCache && !forceReload) {
-            return chaptersCache;
-        }
-        isDrawerLoading = true;
-        showDrawerLoading(true);
-
+        if (chaptersCache && !forceReload) return chaptersCache;
+        const loading = document.getElementById('drawerLoadingState');
+        loading.hidden = false;
         try {
             const res = await fetch(`/api/novels/${NOVEL_ID}/chapters`);
-            if (!res.ok) throw new Error('Network response was not ok');
+            if (!res.ok) throw new Error('chapters');
             const data = await res.json();
-            chaptersCache = data;
-            renderChapterDrawerList(data);
-            initRangeChips(data.length);
-            return data;
-        } catch (err) {
-            console.error('Error fetching chapters:', err);
+            chaptersCache = Array.isArray(data) ? data : [];
+            renderChapterDrawerList(chaptersCache);
+            initRangeChips(chaptersCache.length);
+        } catch (error) {
             showDrawerError();
-            return [];
         } finally {
-            isDrawerLoading = false;
-            showDrawerLoading(false);
+            loading.hidden = true;
         }
+        return chaptersCache || [];
     }
-
-    function showDrawerLoading(show) {
-        const loading = document.getElementById('drawerLoadingState');
-        const items = document.getElementById('drawerItemsContainer');
-        if (loading) loading.classList.toggle('hidden', !show);
-        if (items && show) items.innerHTML = '';
-    }
-
     function showDrawerError() {
-        const items = document.getElementById('drawerItemsContainer');
-        if (items) {
-            items.innerHTML = `
-                <div class="text-center py-12 text-rose-400 space-y-2">
-                    <i data-lucide="alert-triangle" class="w-8 h-8 mx-auto opacity-70"></i>
-                    <p class="text-xs font-semibold">Không thể tải danh sách chương.</p>
-                    <button onclick="fetchNovelChapters(true)" class="btn btn-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 rounded-xl mt-2 font-bold">Thử lại</button>
-                </div>
-            `;
-            lucide.createIcons();
-        }
+        const retry = ui.element('button', 'btn btn-sm btn-ghost mt-2', 'Thử lại');
+        retry.type = 'button';
+        retry.addEventListener('click', () => fetchNovelChapters(true));
+        const box = ui.element('div', 'tt-empty text-sm');
+        box.append(ui.element('p', '', 'Chưa tải được mục lục.'), retry);
+        document.getElementById('drawerItemsContainer').replaceChildren(box);
     }
-
     function renderChapterDrawerList(chapters) {
-        const container = document.getElementById('drawerItemsContainer');
-        const emptyState = document.getElementById('drawerEmptyState');
-        const countEl = document.getElementById('drawerVisibleCount');
-        const headerCount = document.getElementById('drawerHeaderCount');
-        const rangeAllCount = document.getElementById('rangeAllCount');
-
-        if (countEl) countEl.innerText = `${chapters.length} chương`;
-        if (headerCount) headerCount.innerText = `${chapters.length}`;
-        if (rangeAllCount) rangeAllCount.innerText = `${chapters.length}`;
-
-        if (!chapters || chapters.length === 0) {
-            if (emptyState) emptyState.classList.remove('hidden');
-            if (container) container.innerHTML = '';
-            return;
-        }
-
-        if (emptyState) emptyState.classList.add('hidden');
-        if (!container) return;
-
-        const fragment = document.createDocumentFragment();
-
-        chapters.forEach(ch => {
-            const isCurrent = ch.index === CURRENT_CHAP_INDEX;
-            const a = document.createElement('a');
-            a.href = `${NOVEL_URL}/chuong-${Number(ch.index)}`;
-            a.id = `drawer_chap_${ch.index}`;
-            a.setAttribute('data-index', ch.index);
-            a.setAttribute('data-title', ((ch.title_vi || ch.title_raw || ch.title || '') + '').toLowerCase());
-            
-            a.className = `chapter-drawer-item flex items-center justify-between gap-3 p-2.5 rounded-2xl transition-all duration-150 group ` +
-                (isCurrent 
-                    ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold shadow-md shadow-emerald-950/40 active-reading-item' 
-                    : 'hover:bg-slate-800/70 text-slate-300 hover:text-white border border-transparent');
-
-            let statusHtml = '';
-            if (isCurrent) {
-                statusHtml = `<span class="badge badge-xs bg-emerald-500 text-slate-950 font-black border-none text-[9px] px-1.5 py-0.5 rounded-full">Đang đọc</span>`;
-            } else if (ch.status === 'completed') {
-                statusHtml = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400" title="Đã dịch"></span>`;
-            } else if (ch.status === 'translating') {
-                statusHtml = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" title="Đang dịch"></span>`;
-            } else {
-                statusHtml = `<span class="w-1.5 h-1.5 rounded-full bg-slate-600" title="Bản gốc Raw"></span>`;
+        document.getElementById('drawerHeaderCount').textContent = String(chapters.length);
+        document.getElementById('drawerVisibleCount').textContent = `${chapters.length} chương`;
+        document.getElementById('drawerEmptyState').hidden = chapters.length > 0;
+        const rows = chapters.map(chapter => {
+            const index = Number(chapter.index);
+            const current = index === CURRENT_CHAP_INDEX;
+            const link = ui.element('a', 'chapter-drawer-item tt-chapter-row' + (current ? ' is-current' : (chapter.status === 'completed' ? '' : ' is-pending')));
+            link.href = `${NOVEL_URL}/chuong-${index}`;
+            link.id = `drawer_chap_${index}`;
+            link.dataset.index = String(index);
+            const title = String(chapter.title_vi || chapter.title || chapter.title_raw || ('Chương ' + index));
+            link.dataset.title = title.toLowerCase();
+            link.append(ui.element('span', 'tt-idx', String(index)), ui.element('span', 'truncate flex-1', title));
+            if (current) {
+                link.setAttribute('aria-current', 'page');
+                link.append(ui.element('span', 'tt-tag tt-tag-brand', 'Đang đọc'));
+            } else if (chapter.status === 'translating') {
+                link.append(ui.element('span', 'tt-dot is-working'));
+            } else if (chapter.status !== 'completed') {
+                link.append(ui.element('span', 'text-xs tt-faint', 'Chưa dịch'));
             }
-
-            const badgeClass = isCurrent ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400 group-hover:text-slate-200';
-            const titleClass = isCurrent ? 'text-emerald-300 font-semibold' : 'group-hover:text-emerald-400';
-
-            a.innerHTML = `
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-lg flex-shrink-0 ${badgeClass}">
-                        <span data-chapter-index></span>
-                    </span>
-                    <span class="text-xs truncate transition-colors ${titleClass}">
-                        <span data-chapter-title></span>
-                    </span>
-                </div>
-                <div class="flex items-center gap-1.5 flex-shrink-0">
-                    ${statusHtml}
-                </div>
-            `;
-            a.querySelector('[data-chapter-index]').textContent = ch.index;
-            a.querySelector('[data-chapter-title]').textContent = ch.title_vi || ch.title_raw || ch.title || ('Chương ' + ch.index);
-            fragment.appendChild(a);
+            return link;
         });
-
-        container.innerHTML = '';
-        container.appendChild(fragment);
-        lucide.createIcons();
+        document.getElementById('drawerItemsContainer').replaceChildren(...rows);
     }
-
     function toggleChapterDrawer(forceState = null) {
-        const drawer = document.getElementById('chapterDrawer');
-        const backdrop = document.getElementById('chapterDrawerBackdrop');
-        if (!drawer || !backdrop) return;
-
         isDrawerOpen = forceState !== null ? forceState : !isDrawerOpen;
-
-        if (isDrawerOpen) {
-            backdrop.classList.remove('pointer-events-none', 'opacity-0');
-            backdrop.classList.add('opacity-100');
-            drawer.classList.remove('translate-x-full');
-            drawer.classList.add('translate-x-0');
-
-            // Fetch chapters if not already cached
-            if (!chaptersCache) {
-                fetchNovelChapters().then(() => {
-                    setTimeout(scrollToActiveChapter, 150);
-                });
-            } else {
-                setTimeout(scrollToActiveChapter, 100);
-            }
-
-            // Auto-focus search input
-            setTimeout(() => {
-                const searchInput = document.getElementById('chapterSearchInput');
-                if (searchInput && window.innerWidth >= 640) searchInput.focus();
-            }, 100);
-        } else {
-            backdrop.classList.remove('opacity-100');
-            backdrop.classList.add('opacity-0', 'pointer-events-none');
-            drawer.classList.remove('translate-x-0');
-            drawer.classList.add('translate-x-full');
-        }
+        const drawer = document.getElementById('chapterDrawer');
+        const scrim = document.getElementById('chapterDrawerBackdrop');
+        drawer.toggleAttribute('data-open', isDrawerOpen);
+        scrim.toggleAttribute('data-open', isDrawerOpen);
+        drawer.setAttribute('aria-hidden', String(!isDrawerOpen));
+        if (!isDrawerOpen) return;
+        fetchNovelChapters().then(() => setTimeout(scrollToActiveChapter, 80));
+        if (window.innerWidth >= 640) setTimeout(() => document.getElementById('chapterSearchInput').focus(), 120);
     }
-
     function scrollToActiveChapter() {
-        const activeItem = document.getElementById(`drawer_chap_${CURRENT_CHAP_INDEX}`);
-        const listContainer = document.getElementById('chapterDrawerList');
-        if (activeItem && listContainer) {
-            activeItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+        document.getElementById(`drawer_chap_${CURRENT_CHAP_INDEX}`)?.scrollIntoView({ block: 'center' });
     }
-
     function filterChapters(query) {
-        const q = (query || '').trim().toLowerCase();
-        const items = document.querySelectorAll('.chapter-drawer-item');
-        let visibleCount = 0;
-
-        items.forEach(item => {
-            const idx = item.getAttribute('data-index');
-            const title = item.getAttribute('data-title') || '';
-            const matchIndex = idx === q || `chương ${idx}`.includes(q) || `c ${idx}`.includes(q);
-            const matchTitle = title.includes(q);
-
-            if (!q || matchIndex || matchTitle) {
-                item.classList.remove('hidden');
-                visibleCount++;
-            } else {
-                item.classList.add('hidden');
-            }
+        const q = String(query || '').trim().toLowerCase();
+        let visible = 0;
+        document.querySelectorAll('.chapter-drawer-item').forEach(item => {
+            const show = !q || item.dataset.index === q || item.dataset.index.startsWith(q) || item.dataset.title.includes(q);
+            item.hidden = !show;
+            if (show) visible++;
         });
-
-        const countEl = document.getElementById('drawerVisibleCount');
-        if (countEl) countEl.innerText = `${visibleCount} chương`;
-
-        const btnClear = document.getElementById('btnClearChapSearch');
-        if (btnClear) btnClear.classList.toggle('hidden', !q);
+        document.getElementById('drawerVisibleCount').textContent = `${visible} chương`;
     }
-
-    function clearChapterSearch() {
-        const searchInput = document.getElementById('chapterSearchInput');
-        if (searchInput) {
-            searchInput.value = '';
-            filterChapters('');
-            searchInput.focus();
-        }
-    }
-
     function initRangeChips(total) {
         const container = document.getElementById('chapterRangeChipsContainer');
-        if (!container) return;
-
-        container.innerHTML = `
-            <button type="button" onclick="resetChapterRangeFilter()" id="btnRangeAll" class="range-chip-btn active flex-shrink-0 px-2.5 py-1 rounded-xl bg-emerald-500 text-slate-950 font-bold border border-emerald-500 transition-all text-[11px]">
-                Tất cả (${total})
-            </button>
-        `;
-
-        if (total <= 25) return;
-
-        const chunkSize = 50;
-        const totalChunks = Math.ceil(total / chunkSize);
-
-        for (let i = 0; i < totalChunks; i++) {
-            const start = i * chunkSize + 1;
-            const end = Math.min((i + 1) * chunkSize, total);
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'range-chip-btn flex-shrink-0 px-2.5 py-1 rounded-xl bg-slate-800/90 text-slate-300 border border-slate-700/80 hover:bg-slate-700 transition-all text-[11px]';
-            btn.innerText = `${start} - ${end}`;
-            btn.onclick = (e) => filterChapterRange(start, end, e.currentTarget);
-            container.appendChild(btn);
-        }
-    }
-
-    function filterChapterRange(start, end, targetBtn) {
-        clearChapterSearch();
-        const items = document.querySelectorAll('.chapter-drawer-item');
-        let visibleCount = 0;
-
-        items.forEach(item => {
-            const idx = parseInt(item.getAttribute('data-index'), 10);
-            if (idx >= start && idx <= end) {
-                item.classList.remove('hidden');
-                visibleCount++;
-            } else {
-                item.classList.add('hidden');
-            }
-        });
-
-        const countEl = document.getElementById('drawerVisibleCount');
-        if (countEl) countEl.innerText = `${visibleCount} chương (${start} - ${end})`;
-
-        document.querySelectorAll('.range-chip-btn').forEach(b => {
-            b.classList.remove('bg-emerald-500', 'text-slate-950', 'font-bold', 'border-emerald-500');
-            b.classList.add('bg-slate-800/90', 'text-slate-300', 'border-slate-700/80');
-        });
-
-        if (targetBtn) {
-            targetBtn.classList.remove('bg-slate-800/90', 'text-slate-300', 'border-slate-700/80');
-            targetBtn.classList.add('bg-emerald-500', 'text-slate-950', 'font-bold', 'border-emerald-500');
-        }
-    }
-
-    function resetChapterRangeFilter() {
-        clearChapterSearch();
-        const items = document.querySelectorAll('.chapter-drawer-item');
-        items.forEach(item => item.classList.remove('hidden'));
-
-        const total = chaptersCache ? chaptersCache.length : (items.length);
-        const countEl = document.getElementById('drawerVisibleCount');
-        if (countEl) countEl.innerText = `${total} chương`;
-
-        document.querySelectorAll('.range-chip-btn').forEach(b => {
-            b.classList.remove('bg-emerald-500', 'text-slate-950', 'font-bold', 'border-emerald-500');
-            b.classList.add('bg-slate-800/90', 'text-slate-300', 'border-slate-700/80');
-        });
-
-        const btnAll = document.getElementById('btnRangeAll');
-        if (btnAll) {
-            btnAll.classList.remove('bg-slate-800/90', 'text-slate-300', 'border-slate-700/80');
-            btnAll.classList.add('bg-emerald-500', 'text-slate-950', 'font-bold', 'border-emerald-500');
-        }
-    }
-
-    function openDonateModalWithTier(amount, label) {
-        openDonateModal();
-        const memo = document.getElementById('teaMemoText');
-        if (memo) memo.innerText = `Moi tra ${amount.toLocaleString('vi-VN')}d`;
-    }
-
-    // Reading Scroll Progress
-    window.addEventListener('scroll', () => {
-        const scrollTop = window.scrollY || document.documentElement.scrollTop;
-        const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-        const progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
-        const bar = document.getElementById('readingProgressBar');
-        if (bar) bar.style.width = `${progress}%`;
-    });
-
-    function scrollToTop() {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    // Global Keyboard Shortcuts (Arrow Left/Right, M, Z, Esc)
-    window.addEventListener('keydown', (e) => {
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-            if (e.key === 'Escape') {
-                e.target.blur();
-                toggleChapterDrawer(false);
-            }
-            return;
-        }
-
-        // Toggle Chapter Drawer (Phím M)
-        if (e.key === 'm' || e.key === 'M') {
-            e.preventDefault();
-            toggleChapterDrawer();
-            return;
-        }
-
-        // Toggle Zen Mode (Phím Z)
-        if (e.key === 'z' || e.key === 'Z') {
-            e.preventDefault();
-            toggleZenMode();
-            return;
-        }
-
-        // Close Drawer (Phím Escape)
-        if (e.key === 'Escape') {
-            if (isDrawerOpen) {
-                e.preventDefault();
-                toggleChapterDrawer(false);
-            }
-            return;
-        }
-
-        // Arrow Prev / Next
-        {% if prev_chapter %}
-        if (e.key === 'ArrowLeft') {
-            window.location.href = "{{ chapter_url(novel, prev_chapter.chapter_index) }}";
-        }
-        {% endif %}
-        {% if next_chapter %}
-        if (e.key === 'ArrowRight') {
-            window.location.href = "{{ chapter_url(novel, next_chapter.chapter_index) }}";
-        }
-        {% endif %}
-    });
-
-    async function requestChapterTranslation() {
-        const btn = document.getElementById('btnRequestTranslation');
-        btn.disabled = true;
-        btn.textContent = 'Đang gửi yêu cầu...';
-
-        try {
-            const res = await fetch('/api/novels/{{ novel.id }}/request-translation', { method: 'POST' });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || 'Không thể gửi yêu cầu.');
-            showToast('Đã gửi yêu cầu dịch cho quản trị viên.', 'success');
-            btn.textContent = 'Đã gửi yêu cầu';
-        } catch (err) {
-            showToast(err.message || 'Lỗi kết nối máy chủ', 'error');
-            btn.disabled = false;
-            btn.textContent = 'Thử lại';
-        }
-    }
-
-    async function handlePostChapComment(e) {
-        e.preventDefault();
-        const name = document.getElementById('chapCommentName').value.trim();
-        const avatar = document.getElementById('chapCommentAvatar').value;
-        const content = document.getElementById('chapCommentContent').value.trim();
-
-        try {
-            const res = await fetch('/api/novels/{{ novel.id }}/comments', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX, website: document.getElementById('chapCommentWebsite').value, turnstile_token: document.querySelector('#postChapCommentForm [name="cf-turnstile-response"]')?.value || '' })
+        if (total <= 100) { container.replaceChildren(); return; }
+        const chips = [];
+        const size = 100;
+        for (let start = 1; start <= total; start += size) {
+            const end = Math.min(start + size - 1, total);
+            const chip = ui.element('button', 'tt-chip shrink-0 tt-num', `${start}–${end}`);
+            chip.type = 'button';
+            chip.addEventListener('click', () => {
+                document.getElementById('chapterSearchInput').value = '';
+                filterChapters('');
+                document.getElementById(`drawer_chap_${start}`)?.scrollIntoView({ block: 'start' });
             });
-            if (res.ok) {
-                showToast('Đã gửi bình luận!', 'success');
-                document.getElementById('chap_comment_modal').close();
-                document.getElementById('chapCommentContent').value = '';
-            } else {
-                const problem = await res.json().catch(() => ({}));
-                showToast(typeof problem.detail === 'string' ? problem.detail : 'Không thể gửi bình luận', 'error');
-            }
+            chips.push(chip);
+        }
+        container.replaceChildren(...chips);
+    }
+    document.getElementById('chapterSearchInput').addEventListener('input', event => filterChapters(event.target.value));
+    Object.assign(ttActions, {
+        'reader-toc': () => toggleChapterDrawer(),
+        'reader-toc-close': () => toggleChapterDrawer(false),
+        'reader-toc-current': () => scrollToActiveChapter(),
+    });
+
+    // ----- Keyboard -----
+    window.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName) || event.target.isContentEditable;
+        if (event.key === 'Escape' && isDrawerOpen) { toggleChapterDrawer(false); return; }
+        if (typing || document.querySelector('dialog[open]')) return;
+        const key = event.key.toLowerCase();
+        if (key === 'm') { event.preventDefault(); toggleChapterDrawer(); }
+        else if (key === 's') { event.preventDefault(); document.getElementById('reader_settings').showModal(); }
+        else if (event.key === 'ArrowLeft' && PREV_URL) location.href = PREV_URL;
+        else if (event.key === 'ArrowRight' && NEXT_URL) location.href = NEXT_URL;
+    });
+
+    // ----- Ask for a translation -----
+    async function requestChapterTranslation() {
+        const button = document.getElementById('btnRequestTranslation');
+        button.disabled = true;
+        button.textContent = 'Đang gửi...';
+        try {
+            const res = await fetch(`/api/novels/${NOVEL_ID}/request-translation`, { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Chưa gửi được, bạn thử lại sau nhé.');
+            showToast('Đã ghi nhận, cảm ơn bạn. Truyện nhiều người xin sẽ được dịch trước.', 'success');
+            button.textContent = 'Đã xin dịch';
+        } catch (error) {
+            showToast(error.message || 'Mất kết nối, bạn thử lại sau nhé.', 'error');
+            button.disabled = false;
+            button.textContent = 'Thử lại';
         }
     }
 
+    // ----- Chapter comment -----
+    async function handlePostChapComment(event) {
+        event.preventDefault();
+        const button = document.getElementById('btnSubmitChapComment');
+        button.disabled = true;
+        try {
+            const res = await fetch(`/api/novels/${NOVEL_ID}/comments`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_name: document.getElementById('chapCommentName').value.trim(),
+                    user_avatar: document.getElementById('chapCommentAvatar').value,
+                    content: document.getElementById('chapCommentContent').value.trim(),
+                    chapter_index: CURRENT_CHAP_INDEX,
+                    website: document.getElementById('chapCommentWebsite').value,
+                    turnstile_token: document.querySelector('#postChapCommentForm [name="cf-turnstile-response"]')?.value || '',
+                }),
+            });
+            if (!res.ok) {
+                const problem = await res.json().catch(() => ({}));
+                throw new Error(typeof problem.detail === 'string' ? problem.detail : 'Chưa gửi được bình luận.');
+            }
+            showToast('Đã đăng bình luận, cảm ơn bạn!', 'success', 'message-square');
+            document.getElementById('chap_comment_modal').close();
+            document.getElementById('chapCommentContent').value = '';
+        } catch (error) {
+            showToast(error.message || 'Mất kết nối, bạn thử lại sau nhé.', 'error');
+        } finally {
+            button.disabled = false;
+        }
+    }
+    document.getElementById('postChapCommentForm').addEventListener('submit', handlePostChapComment);
 
     // Offline reading: ask the service worker to keep the next five chapters (never on a data-saver connection).
     function prefetchNextChapters() {
         const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
         if (!worker || (navigator.connection && navigator.connection.saveData)) return;
-        const base = {{ novel_url(novel)|tojson }};
         const last = {{ novel.total_chapters or 0 }};
         const urls = [];
-        for (let index = CURRENT_CHAP_INDEX + 1; index <= Math.min(last, CURRENT_CHAP_INDEX + 5); index++) urls.push(base + '/chuong-' + index);
+        for (let index = CURRENT_CHAP_INDEX + 1; index <= Math.min(last, CURRENT_CHAP_INDEX + 5); index++) urls.push(NOVEL_URL + '/chuong-' + index);
         if (urls.length) worker.postMessage({ type: 'prefetch', urls });
     }
 
-    // Init on page load
+    applyPreferences();
+    showBars();
+    updateProgress();
+    offerResume();
     document.addEventListener('DOMContentLoaded', () => {
-        applyPreferences();
-        // Zen Mode mặc định bật
-        applyZenMode(getZenModePref());
-        // Tải danh sách chương qua API ngay từ đầu
-        fetchNovelChapters();
         prefetchNextChapters();
-        // Ghi nhận tiến độ đọc
         if (typeof updateReadingProgress === 'function') {
-            updateReadingProgress(NOVEL_ID, {{ (novel.title_vi or novel.title)|tojson }}, CURRENT_CHAP_INDEX, {{ (chapter.chapter_title_vi or chapter.chapter_title_raw)|tojson }});
+            updateReadingProgress(NOVEL_ID, {{ novel_title|tojson }}, CURRENT_CHAP_INDEX, {{ chapter_title|tojson }}, { cover: {{ (novel.cover_url or '')|tojson }} });
         }
     });
 </script>

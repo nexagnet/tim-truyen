@@ -27,14 +27,15 @@ async def build_digests(db, limit: int = 200) -> list[dict]:
             favorites = sanitize(json.loads(user.data_json or "{}"))["favorites"]
         except ValueError:
             continue
-        ids = [favorite["id"] for favorite in favorites]
+        # A favourite the reader removed stays in the blob as {"removed": true} so the removal syncs.
+        ids = [favorite["id"] for favorite in favorites if not favorite.get("removed")]
         if not ids:
             continue
         since = user.digest_sent_at or user.created_at
         rows = (await db.execute(
             select(Novel.id, Novel.title, Novel.title_vi, func.count(Chapter.id).label("fresh"))
             .join(Chapter, Chapter.novel_id == Novel.id)
-            .where(Novel.id.in_(ids), Chapter.status == "completed", Chapter.translated_at > since)
+            .where(Novel.id.in_(ids), Novel.visibility == "public", Chapter.status == "completed", Chapter.translated_at > since)
             .group_by(Novel.id, Novel.title, Novel.title_vi).order_by(func.count(Chapter.id).desc()).limit(MAX_NOVELS_PER_MAIL))).all()
         if rows:
             digests.append({"user_id": user.id, "email": user.email, "items": [

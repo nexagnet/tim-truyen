@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Khiếu nại bản quyền - Tìm Truyện{% endblock %}
+{% block content %}
+<article class="container mx-auto max-w-3xl px-4 md:px-8 py-10 space-y-6">
+    <h1 class="tt-h1">Khiếu nại bản quyền</h1>
+    <p class="text-sm tt-muted leading-relaxed">
+        Nếu bạn là tác giả, đơn vị giữ bản quyền hoặc người được uỷ quyền, hãy điền biểu mẫu dưới đây.
+        Tác phẩm bị khiếu nại được đánh dấu ngay và quản trị viên xem xét trong thời gian sớm nhất; khi khiếu nại được chấp nhận,
+        tác phẩm bị gỡ khỏi toàn bộ trang.
+        {% if contact_email %}Bạn cũng có thể gửi email tới {{ contact_email }}.{% endif %}
+    </p>
+    <form id="claimForm" class="tt-card p-5 space-y-4 text-sm">
+        <label class="block">Địa chỉ trang có nội dung cần gỡ
+            <input name="page_url" required maxlength="500" value="{{ prefill_url }}" placeholder="https://..." class="input input-bordered w-full mt-1">
+        </label>
+        <div class="grid md:grid-cols-2 gap-4">
+            <label class="block">Họ tên
+                <input name="claimant_name" required minlength="2" maxlength="150" class="input input-bordered w-full mt-1">
+            </label>
+            <label class="block">Email liên hệ
+                <input name="claimant_email" type="email" required maxlength="255" class="input input-bordered w-full mt-1">
+            </label>
+            <label class="block">Tổ chức (nếu có)
+                <input name="organization" maxlength="255" class="input input-bordered w-full mt-1">
+            </label>
+            <label class="block">Bạn là
+                <select name="relationship_to_work" class="select select-bordered w-full mt-1">
+                    <option value="owner">Tác giả / chủ sở hữu quyền</option>
+                    <option value="agent">Người được uỷ quyền</option>
+                    <option value="other">Khác</option>
+                </select>
+            </label>
+        </div>
+        <label class="block">Mô tả tác phẩm và quyền của bạn
+            <textarea name="work_description" required minlength="10" maxlength="4000" rows="5" class="textarea textarea-bordered w-full mt-1"
+                      placeholder="Tên tác phẩm, nơi đăng chính thức, bạn giữ quyền gì"></textarea>
+        </label>
+        <label class="block">Link bằng chứng (tuỳ chọn)
+            <input name="evidence_url" maxlength="500" placeholder="https://..." class="input input-bordered w-full mt-1">
+        </label>
+        <input type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
+        <label class="flex items-start gap-2">
+            <input type="checkbox" name="good_faith" required class="checkbox checkbox-sm mt-0.5">
+            <span>Tôi xác nhận thông tin trên là chính xác và tôi có thẩm quyền gửi yêu cầu này.</span>
+        </label>
+        {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="auto"></div>{% endif %}
+        <button type="submit" class="btn btn-primary">Gửi khiếu nại</button>
+        <p id="claimResult" class="text-sm" role="status"></p>
+    </form>
+</article>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    const form = document.getElementById('claimForm');
+    const result = document.getElementById('claimResult');
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = form.querySelector('button[type=submit]');
+        button.disabled = true;
+        result.className = 'text-sm tt-muted';
+        result.textContent = 'Đang gửi...';
+        const body = {
+            page_url: form.page_url.value.trim(), claimant_name: form.claimant_name.value.trim(),
+            claimant_email: form.claimant_email.value.trim(), organization: form.organization.value.trim() || null,
+            relationship_to_work: form.relationship_to_work.value, work_description: form.work_description.value.trim(),
+            evidence_url: form.evidence_url.value.trim() || null, good_faith: form.good_faith.checked,
+            website: form.website.value,
+            turnstile_token: form.querySelector('[name="cf-turnstile-response"]')?.value || ''
+        };
+        try {
+            const response = await fetch('/api/rights/claims', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const detail = Array.isArray(data.detail) ? 'Vui lòng kiểm tra lại các ô đã điền.' : (data.detail || 'Không gửi được.');
+                throw new Error(detail);
+            }
+            form.reset();
+            result.className = 'text-sm text-success';
+            result.textContent = 'Đã nhận khiếu nại số ' + data.id + '. Chúng tôi sẽ phản hồi qua email bạn đã để lại.';
+        } catch (error) {
+            result.className = 'text-sm text-error';
+            result.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+})();
+</script>
+{% endblock %}

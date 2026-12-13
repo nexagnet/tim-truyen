@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% set robots_noindex = true %}
+{% block title %}{{ title }} - Tìm Truyện{% endblock %}
+{% block content %}
+{# Trang 410 cho truyện đã gỡ vì bản quyền (app/rights.py). Tiêu đề truyện không được nhắc lại ở đây. #}
+<div class="container mx-auto max-w-xl px-4 py-16 text-center space-y-4">
+    <h1 class="tt-h1">{{ title }}</h1>
+    <p class="tt-muted">{{ message }}</p>
+    <div class="flex flex-wrap justify-center gap-2">
+        {% if info_url %}<a href="{{ info_url }}" class="btn btn-outline btn-sm">Xem thông tin truyện</a>{% endif %}
+        {% if official_url %}<a href="{{ official_url }}" rel="nofollow noopener" target="_blank" class="btn btn-outline btn-sm">Đọc tại nguồn chính thức</a>{% endif %}
+        <a href="/" class="btn btn-primary btn-sm">Về trang chủ</a>
+    </div>
+    <p class="text-xs tt-faint">Nếu bạn là chủ sở hữu tác phẩm, xem <a href="/ban-quyen" class="link">trang bản quyền</a>.</p>
+</div>
+{% endblock %}

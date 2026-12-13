@@ -27,7 +27,8 @@ async def run(arguments) -> int:
     from app.models import Novel
     await init_db()
     async with AsyncSessionLocal() as db:
-        query = priority_order(select(Novel.id, Novel.title_vi, Novel.title))
+        # Works taken down for copyright, or kept as info pages only, are not crawled (app/rights.py).
+        query = priority_order(select(Novel.id, Novel.title_vi, Novel.title).where(Novel.visibility == "public"))
         if not arguments.include_finished:
             query = query.where((Novel.source_status.is_(None)) | (Novel.source_status != "completed"))
         rows = (await db.execute(query.limit(arguments.novels))).all()

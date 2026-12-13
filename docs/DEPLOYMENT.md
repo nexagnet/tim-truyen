@@ -120,6 +120,10 @@ Nguồn  --crawl OK-->  PC (docker compose: web + worker)  --ghi-->  Neon
 Nguồn  --X bị chặn-->  Render  <----------------đọc-------------------+
 ```
 
+### Tự động deploy
+
+Mỗi lần merge vào `master` mà CI xanh, workflow *Deploy production* sao lưu Neon thành một nhánh, gọi Render deploy đúng commit đó, chờ `/health/live` báo commit mới, kiểm tra web công khai và tự quay về nếu hỏng. Phải tắt *Auto-Deploy* của Render và thêm secrets/biến trước khi bật; các bước và đường deploy tay ở [CI_CD.md](CI_CD.md#tự-động-deploy-deployyml). PC nạp/dịch không được CD cập nhật: sau mỗi lần deploy, `git pull` rồi `docker compose build && docker compose up -d` trên PC.
+
 ### Cấu hình Neon
 
 Lấy chuỗi kết nối và đặt vào `DATABASE_URL`:

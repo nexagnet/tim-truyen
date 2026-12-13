@@ -1,5 +1,6 @@
 """Environment configuration shared by web and the single-host worker."""
 import os
+import re
 import secrets
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -19,6 +20,20 @@ def integer(name: str, default: int, minimum: int = 1, maximum: int = 1_000_000_
 
 
 APP_ENV = os.getenv("APP_ENV", "development")
+
+
+def release_sha() -> str:
+    """The commit this process runs: RELEASE_SHA baked into an image, or Render's RENDER_GIT_COMMIT.
+
+    /health/live reports it so the deploy workflow can tell when the new release is serving."""
+    for name in ("RELEASE_SHA", "RENDER_GIT_COMMIT"):
+        value = os.getenv(name, "").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{7,40}", value):
+            return value
+    return ""
+
+
+RELEASE_SHA = release_sha()
 APIKEY_DEEPSEEK = os.getenv("APIKEY_DEEPSEEK", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
@@ -87,6 +102,9 @@ SITE_URL = os.getenv("SITE_URL", "").strip().rstrip("/")
 # X-Origin-Verify) so a request that skips Cloudflare cannot forge it.
 TRUST_CLOUDFLARE = os.getenv("TRUST_CLOUDFLARE", "0").strip().lower() in ("1", "true", "yes")
 CLOUDFLARE_ORIGIN_SECRET = os.getenv("CLOUDFLARE_ORIGIN_SECRET", "")
+# Optional: lets a copyright takedown empty the Cloudflare cache at once (app/edge_purge.py).
+CLOUDFLARE_ZONE_ID = os.getenv("CLOUDFLARE_ZONE_ID", "").strip()
+CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
 # How long a shared cache (Cloudflare) may keep an anonymous public page. 0 turns it off.
 PUBLIC_CACHE_SECONDS = integer("PUBLIC_CACHE_SECONDS", 300, 0, 86400)
 # Translated chapter text almost never changes, so its pages may stay cached longer
