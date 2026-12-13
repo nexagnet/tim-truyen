@@ -45,3 +45,9 @@ services:
       # Render provides no outbound IPv6 route; pin to the IPv4 answers.
       - key: CRAWLER_PREFER_IPV6
         value: "0"
+      # Reader views are counted in memory and written once an hour (and on shutdown),
+      # so a page view no longer wakes the free Neon compute (100 CU-hours a month):
+      # each write keeps it awake ~5 minutes, so every 15 minutes would cost ~65 of them.
+      # Up to an hour of counts is lost only if the service crashes. 0 = old behaviour.
+      - key: VIEW_FLUSH_SECONDS
+        value: "3600"

@@ -52,6 +52,8 @@ docker compose logs -f worker
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
 | `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
+| `app/delivery.py` | Nén gzip cho khách chưa đăng nhập, thời gian giữ `/static/*` (giảm băng thông 5 GB/tháng của Render) |
+| `app/view_counter.py` | Gom lượt xem trong RAM, ghi theo `VIEW_FLUSH_SECONDS` (đỡ đánh thức Neon); xem `docs/CHIU_TAI.md` |
 | `.github/workflows/deploy.yml` | CD: sau khi CI của push master xanh, sao lưu Neon rồi deploy Render đúng commit, kiểm tra và tự rollback |
 | `scripts/render_release.py` | Gọi Render deploy hook, chờ `/health/live` báo commit, kiểm tra công khai, rollback |
 | `scripts/neon_predeploy_branch.py` | Tạo nhánh Neon `predeploy-…` trước mỗi deploy, chỉ dọn nhánh do nó tạo |

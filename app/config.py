@@ -111,6 +111,15 @@ PUBLIC_CACHE_SECONDS = integer("PUBLIC_CACHE_SECONDS", 300, 0, 86400)
 # (this also spares the free Render instance). Cached hits do not reach the app, so
 # the daily reader count only sees one visit per cache window.
 CHAPTER_CACHE_SECONDS = integer("CHAPTER_CACHE_SECONDS", 3600, 0, 604800)
+# Load on the free plans (docs/CHIU_TAI.md). Render's free plan includes 5 GB of outbound
+# bandwidth a month; Neon's free compute is 100 CU-hours a month.
+# gzip anonymous responses of at least this many bytes. 0 turns compression off.
+GZIP_MIN_BYTES = integer("GZIP_MIN_BYTES", 1024, 0, 1_000_000)
+# Browser/CDN lifetime of /static/* files (names carry no hash, so keep it short). 0 = no header.
+STATIC_CACHE_SECONDS = integer("STATIC_CACHE_SECONDS", 86400, 0, 31_536_000)
+# Count readers in memory and write them every N seconds (and at shutdown) instead of on
+# every page. 0 writes on every page as before.
+VIEW_FLUSH_SECONDS = integer("VIEW_FLUSH_SECONDS", 0, 0, 86400)
 # Optional monitoring. Both are off unless set.
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 SENTRY_TRACES_RATE = float(os.getenv("SENTRY_TRACES_RATE", "0") or 0)

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import secrets
 import re
@@ -7,17 +8,18 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app import auth as auth_module
 from app import config, rights
 from app.body_limit import BodyLimitMiddleware
+from app.delivery import AnonymousGZipMiddleware, CachedStaticFiles
 from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
                       get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
 from app.models import AuditLog
 from app.routes import account, admin, auth, public
+from app import view_counter
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,9 @@ logger = logging.getLogger(__name__)
 # (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
 PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
 CHAPTER_PAGE = re.compile(r"^/truyen/[a-z0-9-]*\d+/chuong-\d+$")
+# JSON that is the same for every visitor: the reader's chapter drawer. A CDN copy spares
+# the free database one full catalogue read each time a reader opens the drawer.
+PUBLIC_API = re.compile(r"^/api/novels/\d+/chapters$")
 # (attempts, seconds) per visitor for the reader account endpoints. The general
 # write limit (20/min) is far too loose for guessing passwords or minting accounts.
 READER_AUTH_LIMITS = {
@@ -36,14 +41,17 @@ NOINDEX_PREFIXES = ("/admin", "/api/", "/tim-kiem")
 
 def apply_edge_cache(request: Request, response) -> None:
     """Let a CDN share anonymous pages, and forbid it for anything personalised."""
-    if request.method not in {"GET", "HEAD"} or response.status_code != 200 or not PUBLIC_PAGE.match(request.url.path):
+    path = request.url.path
+    if request.method not in {"GET", "HEAD"} or response.status_code != 200:
+        return
+    if not PUBLIC_PAGE.match(path) and not PUBLIC_API.match(path):
         return
     if "cache-control" in response.headers:
         return
     if COOKIE_NAME in request.cookies or USER_COOKIE_NAME in request.cookies:
         response.headers["Cache-Control"] = "private, no-store"
     elif "set-cookie" not in response.headers:
-        seconds = config.CHAPTER_CACHE_SECONDS if CHAPTER_PAGE.match(request.url.path) else config.PUBLIC_CACHE_SECONDS
+        seconds = config.CHAPTER_CACHE_SECONDS if CHAPTER_PAGE.match(path) else config.PUBLIC_CACHE_SECONDS
         if seconds:
             response.headers["Cache-Control"] = f"public, max-age=0, s-maxage={seconds}, stale-while-revalidate=86400"
 
@@ -74,6 +82,7 @@ async def lifespan(app: FastAPI):
                        "(generate one with: python -m app.auth hash-password)")
     await init_db()
     embedded = None
+    flusher = asyncio.create_task(view_counter.flush_loop()) if view_counter.enabled() else None
     if config.RUN_EMBEDDED_WORKER:
         from app.embedded_worker import start_embedded_worker
         embedded = await start_embedded_worker()
@@ -82,12 +91,16 @@ async def lifespan(app: FastAPI):
     finally:
         if embedded is not None:
             await embedded.stop()
+        if flusher is not None:
+            flusher.cancel()
+        # Render stops an idle free instance after 15 minutes: keep the counts it held.
+        await view_counter.batcher.flush()
         await engine.dispose()
 
 
 app = FastAPI(title="Tìm Truyện", lifespan=lifespan, docs_url=None if config.APP_ENV == "production" else "/docs")
 app.state.rate_limiter = RateLimiter()
-app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
+app.mount("/static", CachedStaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
 app.add_middleware(BodyLimitMiddleware)
 app.include_router(auth.router)
 app.include_router(account.router)
@@ -162,6 +175,10 @@ async def friendly_http_error(request: Request, error: StarletteHTTPException):
 
         return templates.TemplateResponse(request, "404.html", {}, status_code=404)
     return await http_exception_handler(request, error)
+
+
+# Added last, so it wraps everything above and compresses the final response.
+app.add_middleware(AnonymousGZipMiddleware)
 
 
 @app.exception_handler(ValueError)

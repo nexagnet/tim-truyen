@@ -51,7 +51,7 @@ async def test_export_writes_translated_pages_only(tmp_path, sample_novel):
 
 @pytest.mark.asyncio
 async def test_export_stops_at_the_file_budget(tmp_path, sample_novel):
-    report = await export.export_site(tmp_path / "dist", max_files=3)
+    report = await export.export_site(tmp_path / "dist", max_files=3, include_static=False)
     assert report.written == 3 and report.truncated
 
 
