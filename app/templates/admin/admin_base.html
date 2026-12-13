@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Quản trị{% endblock %} · Truyện Dịch Việt</title>
-    <link rel="icon" type="image/png" href="/static/images/logo.png">
+    <title>{% block title %}Quản trị{% endblock %} · Tìm Truyện</title>
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" href="/static/brand/favicon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -24,8 +25,8 @@
 <div class="a-shell">
     <aside class="a-side" aria-label="Thanh điều hướng quản trị">
         <a href="/admin" class="a-brand">
-            <span class="a-logo" aria-hidden="true">译</span>
-            <span><b>Truyện Dịch Việt</b><small>Quản trị</small></span>
+            <img class="a-logo" src="/static/brand/logo-mark.svg" alt="" width="36" height="36">
+            <span><b>Tìm Truyện</b><small>Quản trị</small></span>
         </a>
         <nav class="a-nav" aria-label="Quản trị">
             {{ nav_link('/admin', 'layout-dashboard', 'Tổng quan', path == '/admin') }}
@@ -47,7 +48,7 @@
 
     <div>
         <header class="a-mhead">
-            <a href="/admin" class="a-brand"><span class="a-logo" aria-hidden="true">译</span><span><b>Quản trị</b></span></a>
+            <a href="/admin" class="a-brand"><img class="a-logo" src="/static/brand/logo-mark.svg" alt="" width="36" height="36"><span><b>Quản trị</b></span></a>
             <div class="a-actions">
                 <a class="a-btn ghost sm" href="/admin/ban-quyen" aria-label="Bản quyền"><i data-lucide="scale" class="ico" aria-hidden="true"></i></a>
                 <a class="a-btn ghost sm" href="/admin/data-check" aria-label="Dữ liệu gốc"><i data-lucide="database" class="ico" aria-hidden="true"></i></a>

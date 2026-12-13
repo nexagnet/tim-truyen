@@ -31,7 +31,7 @@
     <p class="text-sm tt-muted"><span class="tt-num">{{ total | grouped }}</span> truyện • {{ sort_label }}</p>
 
     {% if novels %}
-    <div class="grid gap-3 sm:gap-4 lg:grid-cols-2">
+    <div class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {% for novel in novels %}
         {% if board == 'trung' %}
             {% set value = novel.source_recommends if sort == 'de-cu' else (novel.source_monthly_recommends if sort == 'thang' else (novel.source_favorites if sort == 'cat-giu' else novel.source_word_count)) %}

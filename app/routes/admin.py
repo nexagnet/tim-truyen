@@ -15,10 +15,10 @@ from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelRights, RightsClaim, TakedownBatch
 from app import catalog, edge_purge
-from app import proposals, rights
+from app import proposals, rights, translation_settings
 from app.schemas import (RightsUpdate, VisibilityUpdate, RightsBulkStatus, TakedownRequest, TakedownConfirm,
                          RightsPolicyUpdate, RightsClaimResolve)
-from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
+from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, TranslationLimitsRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
 from app.crawler.identity import work_key
@@ -59,9 +59,8 @@ def _local_time(value) -> str:
     return value.astimezone(VN_TZ).strftime("%H:%M %d/%m")
 
 
-def _budget_context(tokens_today: int) -> dict:
+def _budget_context(tokens_today: int, limit: int) -> dict:
     """Daily token budget and prices, shared by every page that shows an estimate."""
-    limit = config.TRANSLATION_DAILY_TOKEN_LIMIT
     return {
         "tokens_today": tokens_today,
         "token_limit": limit,
@@ -78,11 +77,17 @@ async def _admin_shell(db: AsyncSession) -> dict:
     today = utcnow().date().isoformat()
     tokens_today = await db.scalar(select(DailyTokenBudget.reserved_tokens).where(DailyTokenBudget.day == today)) or 0
     counts = await proposals.proposal_counts(db)
+    limit = await translation_settings.daily_token_limit(db)
+    try:
+        # The web process does not run the sync loop: read what the worker reads.
+        await auto_updater.load_settings()
+    except ValueError:
+        logger.warning("Stored auto-updater settings are invalid; showing the defaults.")
     return {
         "pending_proposals": counts.get("proposed", 0),
         "proposal_counts": counts,
         "auto_translate_on_sync": auto_updater.auto_translate_on_sync,
-        **_budget_context(tokens_today),
+        **_budget_context(tokens_today, limit),
     }
 
 
@@ -174,6 +179,7 @@ async def admin_batch_view(request: Request, db: AsyncSession = Depends(get_db))
 
 @router.get("/admin/sync", response_class=HTMLResponse)
 async def admin_sync_view(request: Request, db: AsyncSession = Depends(get_db)):
+    shell = await _admin_shell(db)
     interval = auto_updater.interval_seconds // 60
     next_sync = None
     if auto_updater.is_enabled and auto_updater.last_sync_time:
@@ -182,7 +188,7 @@ async def admin_sync_view(request: Request, db: AsyncSession = Depends(get_db)):
         request=request,
         name="admin/admin_sync.html",
         context={
-            **await _admin_shell(db),
+            **shell,
             "auto_updater_enabled": auto_updater.is_enabled,
             "auto_updater_interval": interval,
             "last_sync_time": _local_time(auto_updater.last_sync_time),
@@ -294,9 +300,18 @@ async def get_sync_logs():
     }
 
 
+@router.post("/api/admin/translation/limits")
+async def update_translation_limits(payload: TranslationLimitsRequest, db: AsyncSession = Depends(get_db)):
+    limit = await translation_settings.save_daily_token_limit(db, payload.daily_token_limit)
+    return {"status": "success", "daily_token_limit": limit,
+            "message": f"Đã lưu hạn mức {limit:,} token mỗi ngày.".replace(",", ".")}
+
+
 @router.post("/api/admin/sync/config")
 async def update_sync_config(payload: SyncConfigRequest):
-    auto_updater.interval_seconds = max(300, payload.interval_minutes * 60)
+    # Saved in the database: the worker on the home PC reads it from there. The request's
+    # auto_translate field is ignored on purpose, translation only starts from a click.
+    await auto_updater.configure(interval_seconds=max(300, payload.interval_minutes * 60))
     return {
         "status": "success",
         "interval_minutes": auto_updater.interval_seconds // 60,
@@ -388,7 +403,8 @@ async def get_auto_updater_status():
 
 @router.post("/api/auto-updater/toggle")
 async def toggle_auto_updater():
-    auto_updater.is_enabled = not auto_updater.is_enabled
+    await auto_updater.load_settings()
+    await auto_updater.configure(enabled=not auto_updater.is_enabled)
     return {
         "is_enabled": auto_updater.is_enabled,
         "message": f"Đã {'bật' if auto_updater.is_enabled else 'tắt'} chế độ tự động cập nhật chương mới ngầm."

@@ -68,7 +68,7 @@
 
     {% block header %}
     <header class="tt-header">
-        <div class="mx-auto max-w-6xl px-4 h-16 flex items-center gap-3">
+        <div class="mx-auto max-w-6xl xl:max-w-7xl px-4 xl:px-6 h-full flex items-center gap-3">
             <a href="/" class="flex items-center gap-2.5 shrink-0 group" aria-label="Tìm Truyện, trang chủ">
                 <img src="/static/brand/logo-mark.svg" alt="" width="36" height="36" class="w-9 h-9 transition-transform group-hover:scale-105">
                 <span class="tt-logo-word"><span class="tt-brand-text">Tìm</span> Truyện</span>
@@ -167,13 +167,13 @@
 
     <div id="toastContainer" class="tt-toasts" aria-live="polite"></div>
 
-    <main id="main" class="relative flex-1 {% block main_class %}mx-auto w-full max-w-6xl px-4 py-6 md:py-8{% endblock %}">
+    <main id="main" class="relative flex-1 {% block main_class %}mx-auto w-full max-w-6xl xl:max-w-7xl px-4 xl:px-6 py-6 md:py-8 lg:py-10{% endblock %}">
         {% block content %}{% endblock %}
     </main>
 
     {% block footer %}
     <footer class="mt-16 border-t border-base-300 bg-base-200/60">
-        <div class="mx-auto max-w-6xl px-4 py-10 grid gap-8 md:grid-cols-[1.4fr_1fr_1fr]">
+        <div class="mx-auto max-w-6xl xl:max-w-7xl px-4 xl:px-6 py-10 lg:py-12 grid gap-8 md:grid-cols-[1.4fr_1fr_1fr]">
             <div class="space-y-3">
                 <a href="/" class="flex items-center gap-2.5" aria-label="Tìm Truyện, trang chủ">
                     <img src="/static/brand/logo-mark.svg" alt="" width="36" height="36" class="w-9 h-9">
@@ -186,22 +186,22 @@
             </div>
             <nav class="space-y-2 text-sm" aria-label="Đọc truyện">
                 <p class="tt-eyebrow">Đọc truyện</p>
-                <a href="/bang-xep-hang" class="block tt-link">Bảng xếp hạng</a>
-                <a href="/the-loai" class="block tt-link">Thể loại</a>
-                <a href="/tim-kiem" class="block tt-link">Tìm truyện</a>
-                <a href="/tu-truyen" class="block tt-link">Tủ truyện</a>
+                <a href="/bang-xep-hang" class="block tt-foot-link">Bảng xếp hạng</a>
+                <a href="/the-loai" class="block tt-foot-link">Thể loại</a>
+                <a href="/tim-kiem" class="block tt-foot-link">Tìm truyện</a>
+                <a href="/tu-truyen" class="block tt-foot-link">Tủ truyện</a>
             </nav>
             <nav class="space-y-2 text-sm" aria-label="Thông tin">
                 <p class="tt-eyebrow">Thông tin</p>
-                <a href="/gioi-thieu" class="block tt-link">Giới thiệu</a>
-                <a href="/lien-he" class="block tt-link">Liên hệ</a>
-                <a href="/dmca" class="block tt-link">DMCA</a>
-                <a href="/dieu-khoan" class="block tt-link">Điều khoản</a>
-                <a href="/chinh-sach-bao-mat" class="block tt-link">Bảo mật</a>
+                <a href="/gioi-thieu" class="block tt-foot-link">Giới thiệu</a>
+                <a href="/lien-he" class="block tt-foot-link">Liên hệ</a>
+                <a href="/dmca" class="block tt-foot-link">DMCA</a>
+                <a href="/dieu-khoan" class="block tt-foot-link">Điều khoản</a>
+                <a href="/chinh-sach-bao-mat" class="block tt-foot-link">Bảo mật</a>
             </nav>
         </div>
         <div class="border-t border-base-300">
-            <div class="mx-auto max-w-6xl px-4 py-4 text-xs tt-faint flex flex-col sm:flex-row gap-1 sm:justify-between">
+            <div class="mx-auto max-w-6xl xl:max-w-7xl px-4 xl:px-6 py-4 text-xs tt-faint flex flex-col sm:flex-row gap-1 sm:justify-between">
                 <p>© 2026 Tìm Truyện • Bản dịch làm bằng máy (AI), đôi chỗ có thể chưa mượt.</p>
                 <p>Quyền tác giả thuộc về tác giả gốc.</p>
             </div>

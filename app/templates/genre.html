@@ -33,7 +33,7 @@
     </form>
 
     {% if novels %}
-    <div class="grid gap-3 sm:gap-4 lg:grid-cols-2">
+    <div class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {% for novel in novels %}{% include "_novel_card.html" %}{% endfor %}
     </div>
     {% with page_url = '/the-loai/' ~ genre.slug ~ '?page=__PAGE__' ~ filter_query %}

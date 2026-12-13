@@ -100,6 +100,17 @@ async def test_candidates_cost_and_prompt(db):
     assert "Đãi Dịch" in messages[1]["content"] and "简介" in messages[1]["content"]
 
 
+async def test_candidates_skip_novels_taken_down_for_rights(db):
+    # Paid title translation must not spend money on a story hidden or limited for copyright.
+    await add(db, "公开")
+    hidden = await add(db, "已下架")
+    hidden.visibility = "hidden"
+    info = await add(db, "仅简介")
+    info.visibility = "info"
+    await db.commit()
+    assert [n.title for n in await titles.candidates(db)] == ["公开"]
+
+
 async def test_vietnamize_script_stages_and_spending_cap(db, monkeypatch, capsys):
     from scripts import vietnamize
     novel = await add(db, "凡人修仙传", description="一个故事")

@@ -49,7 +49,7 @@ def compose(digest: dict, site_url: str) -> tuple[str, str]:
     for item in digest["items"]:
         lines.append(f"- {item['title']}: {item['new_chapters']} chương mới\n  {site_url}{item['path']}")
     lines += ["", f"Tắt email này tại {site_url}/tai-khoan"]
-    return "Chương mới trong tuần - Truyện Dịch Việt", "\n".join(lines)
+    return "Chương mới trong tuần - Tìm Truyện", "\n".join(lines)
 
 
 async def send_digests(db, digests: list[dict], site_url: str) -> int:

@@ -37,6 +37,10 @@ class BatchTranslateRequest(InputModel):
     chapters_per_novel: int | None = Field(default=None, ge=1, le=500)
 
 
+class TranslationLimitsRequest(InputModel):
+    daily_token_limit: int = Field(ge=0, le=50_000_000, strict=True)
+
+
 class SyncConfigRequest(InputModel):
     interval_minutes: int = Field(default=30, ge=5, le=1440)
     auto_translate: bool = False
