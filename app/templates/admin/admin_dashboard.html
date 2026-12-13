@@ -5,6 +5,7 @@
 {% block subheading %}<p>Những gì đang chờ bạn và tình trạng dịch hôm nay.</p>{% endblock %}
 
 {% block content %}
+{% include "admin/_links.html" %}
 {% set used_pct = ((tokens_today / token_limit * 100) if token_limit else 0) | round(1) %}
 <section class="a-stats" aria-label="Số liệu chính">
     <div class="a-stat">

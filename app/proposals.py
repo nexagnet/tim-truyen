@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from app.auth import utcnow
 from app.crawler.security import canonical_url
 from app.database import dialect_insert
+from app import links
 from app.models import Novel, NovelProposal  # noqa: F401  (NovelProposal is re-exported for the admin routes)
 from app.urls import novel_path
 
@@ -77,6 +78,7 @@ async def add_proposals(db, rows) -> dict:
             result["existing"] += 1
         else:
             result["added"] += 1
+    await links.touch(db, "radar")
     await db.commit()
     return result
 

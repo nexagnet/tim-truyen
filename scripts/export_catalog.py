@@ -4,7 +4,8 @@
 
 One line per novel: Chinese title, Vietnamese title, author, blurb, source URL, and how many
 chapters are translated, with the public address. The radar matches video titles against it
-and links only novels that really have a translation. Read-only: no network, no translation.
+and links only novels that really have a translation. No network, no translation; the only write is the
+"radar last called" stamp shown on the admin pages.
 """
 import argparse
 import asyncio
@@ -27,6 +28,9 @@ async def export(out: Path, site_url: str = "") -> int:
         # Works taken down for copyright (or kept as info pages) are not offered to the radar.
         novels = (await db.execute(select(Novel).where(Novel.visibility == "public").order_by(Novel.id))).scalars().all()
         lines = [json.dumps(catalog_row(n, site_url), ensure_ascii=False) + "\n" for n in novels]
+        from app import links
+        await links.touch(db, "radar")   # the admin pages show when the radar last read the catalog
+        await db.commit()
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
     tmp.write_text("".join(lines), encoding="utf-8")
