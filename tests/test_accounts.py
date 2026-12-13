@@ -355,7 +355,7 @@ def test_totp_window_replay_and_garbage():
     for junk in ["", "12345", "abcdef", "1234567", None]:
         assert not totp.verify(secret, junk, now=now)
     assert not totp.verify("not base32!!", "123456", now=now)
-    assert totp.provisioning_uri(secret, "admin").startswith("otpauth://totp/Truyen%20Dich%20Viet:admin?secret=")
+    assert totp.provisioning_uri(secret, "admin").startswith("otpauth://totp/T%C3%ACm%20Truy%E1%BB%87n:admin?secret=")
 
 
 async def test_admin_login_needs_the_code_when_configured(client, monkeypatch):
