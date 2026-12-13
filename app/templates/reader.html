@@ -1052,6 +1052,8 @@
                 const problem = await res.json().catch(() => ({}));
                 showToast(typeof problem.detail === 'string' ? problem.detail : 'Không thể gửi bình luận', 'error');
             }
+        } catch (error) {
+            showToast('Lỗi kết nối, không thể gửi bình luận', 'error');
         }
     }
 
