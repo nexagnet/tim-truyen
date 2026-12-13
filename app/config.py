@@ -87,6 +87,9 @@ SITE_URL = os.getenv("SITE_URL", "").strip().rstrip("/")
 # X-Origin-Verify) so a request that skips Cloudflare cannot forge it.
 TRUST_CLOUDFLARE = os.getenv("TRUST_CLOUDFLARE", "0").strip().lower() in ("1", "true", "yes")
 CLOUDFLARE_ORIGIN_SECRET = os.getenv("CLOUDFLARE_ORIGIN_SECRET", "")
+# Optional: lets a copyright takedown empty the Cloudflare cache at once (app/edge_purge.py).
+CLOUDFLARE_ZONE_ID = os.getenv("CLOUDFLARE_ZONE_ID", "").strip()
+CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
 # How long a shared cache (Cloudflare) may keep an anonymous public page. 0 turns it off.
 PUBLIC_CACHE_SECONDS = integer("PUBLIC_CACHE_SECONDS", 300, 0, 86400)
 # Translated chapter text almost never changes, so its pages may stay cached longer

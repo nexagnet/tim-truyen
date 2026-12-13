@@ -120,6 +120,14 @@ async def process_task(task, owner, translator):
                 (Glossary.novel_id == task.novel_id) | (Glossary.novel_id.is_(None))))).all()
         if chapter is None or novel is None:
             raise WorkInterrupted("Chương/truyện đã bị xóa.")
+        if (novel.visibility or "public") != "public":
+            # Taken down after it was queued: cancel this task instead of paying for it.
+            from app import rights
+            async with AsyncSessionLocal() as db:
+                await write_lock(db)
+                await rights.stop_work(db, [task.novel_id])
+                await db.commit()
+            return
         glossary = [{"original_term": term.original_term, "translated_term": term.translated_term}
                     for term in terms]
         await emit_event(task.novel_id, "chapter_start", {"chapter_index": chapter.chapter_index,

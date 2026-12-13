@@ -14,7 +14,7 @@ PAGES = {
         ("Báo cáo bình luận", "Với bình luận vi phạm, hãy dùng nút \"Báo cáo\" ngay dưới bình luận; quản trị viên sẽ xem xét."),
     ]),
     "dmca": ("Yêu cầu gỡ nội dung (DMCA)", [
-        ("Nếu bạn là chủ sở hữu bản quyền", "Chúng tôi tôn trọng quyền của tác giả. Nếu bạn cho rằng một nội dung trên {site} vi phạm quyền của mình, hãy gửi email tới {email} kèm các thông tin sau."),
+        ("Nếu bạn là chủ sở hữu bản quyền", "Chúng tôi tôn trọng quyền của tác giả. Nếu bạn cho rằng một nội dung trên {site} vi phạm quyền của mình, hãy gửi yêu cầu qua biểu mẫu tại trang /ban-quyen, hoặc gửi email tới {email} kèm các thông tin sau."),
         ("Thông tin cần có", "1) Tên và thông tin liên hệ của bạn. 2) Địa chỉ (URL) của trang chứa nội dung cần gỡ. 3) Mô tả tác phẩm bạn sở hữu quyền và bằng chứng về quyền đó. 4) Lời xác nhận rằng bạn có thẩm quyền hành động thay mặt chủ sở hữu và các thông tin trên là chính xác."),
         ("Xử lý", "Chúng tôi sẽ xem xét yêu cầu và gỡ nội dung bị khiếu nại trong thời gian sớm nhất sau khi xác minh. Thông tin trong yêu cầu có thể được chuyển cho người đăng nếu pháp luật yêu cầu."),
     ]),

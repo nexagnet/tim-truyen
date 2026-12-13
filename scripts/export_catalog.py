@@ -24,7 +24,8 @@ async def export(out: Path, site_url: str = "") -> int:
 
     site_url = site_url or config.SITE_URL
     async with AsyncSessionLocal() as db:
-        novels = (await db.execute(select(Novel).order_by(Novel.id))).scalars().all()
+        # Works taken down for copyright (or kept as info pages) are not offered to the radar.
+        novels = (await db.execute(select(Novel).where(Novel.visibility == "public").order_by(Novel.id))).scalars().all()
         lines = [json.dumps(catalog_row(n, site_url), ensure_ascii=False) + "\n" for n in novels]
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")

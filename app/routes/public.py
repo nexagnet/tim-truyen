@@ -16,9 +16,10 @@ from app.auth import check_origin, require_admin, require_user, keyed_hash, utcn
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app import comment_guard, legal, turnstile
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelDailyView, NovelRating
-from app import catalog
+from app import catalog, rights
 from app.search import semantic
 from app.search.jev import JevClient, JevError
+from app.schemas import RightsClaimCreate
 from app.schemas import (CommentReport as CommentReportRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
@@ -54,6 +55,36 @@ def xml_document(root: str, entries: list[tuple[str, Optional[datetime.datetime]
     return Response(body, media_type="application/xml", headers={"Cache-Control": SITEMAP_CACHE})
 
 
+REMOVED_CACHE = "public, max-age=0, s-maxage=300"
+
+
+def removed_page(request: Request, novel=None, *, info_only=False, official_url=None) -> Response:
+    """410 Gone for a work taken down for copyright reasons (app/rights.py).
+
+    JSON for the API, a short page for a browser. The title is not repeated: a removed work should
+    not keep being advertised under its name."""
+    headers = {"Cache-Control": REMOVED_CACHE, "X-Robots-Tag": "noindex"}
+    message = ("Nội dung chương của truyện này không hiển thị tại đây vì chưa đủ quyền đăng."
+               if info_only else "Tác phẩm này đã được gỡ khỏi trang theo yêu cầu bản quyền.")
+    if request.url.path.startswith("/api/") or "application/json" in request.headers.get("accept", ""):
+        return JSONResponse({"detail": message, "removed": True}, status_code=410, headers=headers)
+    return templates.TemplateResponse(request=request, name="removed.html", status_code=410, headers=headers, context={
+        "title": "Nội dung không còn hiển thị" if info_only else "Tác phẩm đã được gỡ", "message": message,
+        "info_url": novel_path(novel) if info_only and novel is not None else None,
+        "official_url": official_url})
+
+
+async def gone_unless(request: Request, db, novel, *, need_text=False):
+    """None when the novel may be served; otherwise the 410 response to return instead."""
+    if novel is None:
+        return None
+    if not rights.is_listed(novel):
+        return removed_page(request)
+    if need_text and not rights.is_readable(novel):
+        return removed_page(request, novel, info_only=True, official_url=await rights.official_url(db, novel.id))
+    return None
+
+
 def legal_page_view(page: str):
     async def view(request: Request):
         title, sections = legal.PAGES[page]
@@ -62,6 +93,40 @@ def legal_page_view(page: str):
         return templates.TemplateResponse(request=request, name="legal.html", context={
             "title": title, "sections": [(fill(heading), fill(body)) for heading, body in sections]})
     return view
+
+
+CLAIM_LIMITS = ((3, 3600), (10, 86400))  # (claims, seconds) per visitor
+
+
+@router.get("/ban-quyen", response_class=HTMLResponse)
+async def rights_claim_view(request: Request, url: Optional[str] = Query(default=None, max_length=500)):
+    """Public copyright-claim form. A claim lands in the admin's queue (/admin/ban-quyen)."""
+    prefill = url if url and url.startswith(("https://", "http://", "/")) else ""
+    if prefill.startswith("/"):
+        prefill = site_base(request) + prefill
+    return templates.TemplateResponse(request=request, name="rights_claim.html", context={
+        "prefill_url": prefill, "contact_email": config.CONTACT_EMAIL})
+
+
+@router.post("/api/rights/claims")
+async def rights_claim_endpoint(payload: RightsClaimCreate, request: Request, db: AsyncSession = Depends(get_db)):
+    actor = request.state.actor_key
+    if payload.website.strip():
+        return {"status": "received", "id": 0}  # honeypot: answer like a success, store nothing
+    for index, (limit, seconds) in enumerate(CLAIM_LIMITS):
+        if not request.app.state.rate_limiter.allow(f"claim{index}:{actor}", limit, seconds):
+            raise HTTPException(429, "Bạn đã gửi nhiều khiếu nại. Vui lòng chờ rồi thử lại, hoặc gửi email.",
+                                headers={"Retry-After": str(seconds)})
+    if not payload.good_faith:
+        raise HTTPException(400, "Vui lòng xác nhận rằng thông tin bạn gửi là chính xác.")
+    if not await turnstile.verify(payload.turnstile_token, request.state.actor_ip):
+        raise HTTPException(400, "Không xác minh được bạn là người thật. Vui lòng tải lại trang và thử lại.")
+    try:
+        claim = await rights.create_claim(db, payload.model_dump(), actor)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    logger.warning("Copyright claim #%s received for novel %s", claim.id, claim.novel_id)
+    return {"status": "received", "id": claim.id, "matched": claim.novel_id is not None}
 
 
 # One explicit route per page (never a catch-all "/{page}", which would shadow every route added after it).
@@ -88,7 +153,8 @@ async def robots_txt(request: Request):
 async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     ids = (await db.execute(
-        select(Novel.id).where(Novel.translated_chapters > 0).order_by(Novel.id).limit(MAX_SITEMAP_URLS - 1))).scalars().all()
+        select(Novel.id).where(Novel.translated_chapters > 0, rights.readable()).order_by(Novel.id)
+        .limit(MAX_SITEMAP_URLS - 1))).scalars().all()
     entries = [(f"{base}/sitemap/pages.xml", None), (f"{base}/sitemap/novels.xml", None)] + [(f"{base}/sitemap/novel/{i}.xml", None) for i in ids]
     return xml_document("sitemapindex", entries, "sitemap")
 
@@ -106,16 +172,19 @@ async def sitemap_pages(request: Request):
 async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     rows = (await db.execute(
-        select(Novel.id, Novel.title, Novel.title_vi, Novel.updated_at).where(Novel.translated_chapters > 0)
+        select(Novel.id, Novel.title, Novel.title_vi, Novel.updated_at).where(Novel.translated_chapters > 0, rights.listed())
         .order_by(Novel.id).limit(MAX_SITEMAP_URLS))).all()
     return xml_document("urlset", [(base + novel_path(row), row.updated_at) for row in rows], "url")
 
 
 @router.api_route("/sitemap/novel/{novel_id}.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
-    novel = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi).where(Novel.id == novel_id))).first()
+    novel = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi, Novel.visibility)
+                              .where(Novel.id == novel_id))).first()
     if novel is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if not rights.is_readable(novel):
+        return Response(status_code=410, headers={"Cache-Control": REMOVED_CACHE})
     base = site_base(request)
     # Only chapters a reader can actually read: an untranslated chapter shows the
     # Chinese source and is marked noindex, so it must not be advertised.
@@ -134,8 +203,8 @@ async def index_view(request: Request, page: int = Query(1, ge=1, le=1000),
     # library grows without bound and the page only ever shows one screenful.
     totals = (await db.execute(select(
         func.count(Novel.id), func.coalesce(func.sum(Novel.total_chapters), 0),
-        func.coalesce(func.sum(Novel.translated_chapters), 0)))).one()
-    query = select(Novel).order_by(Novel.request_count.desc(), Novel.updated_at.desc(), Novel.id)
+        func.coalesce(func.sum(Novel.translated_chapters), 0)).where(rights.listed()))).one()
+    query = select(Novel).where(rights.listed()).order_by(Novel.request_count.desc(), Novel.updated_at.desc(), Novel.id)
     novels, novel_total = await paginate(db, query, page)
 
     return templates.TemplateResponse(
@@ -168,6 +237,8 @@ async def legacy_novel_url(novel_id: int, request: Request, db: AsyncSession = D
     novel = await db.get(Novel, novel_id)
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel):
+        return gone
     return moved(novel_path(novel), request)
 
 
@@ -176,6 +247,8 @@ async def legacy_chapter_url(novel_id: int, chapter_index: int, request: Request
     novel = await db.get(Novel, novel_id)
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel, need_text=True):
+        return gone
     return moved(chapter_path(novel, chapter_index), request)
 
 
@@ -186,8 +259,11 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
     novel = await db.get(Novel, novel_id) if novel_id else None
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel):
+        return gone
     if request.url.path != novel_path(novel):
         return moved(novel_path(novel), request)
+    info_only = not rights.is_readable(novel)
 
     # Paginated: a 7,000-chapter novel rendered the whole catalogue into one
     # page, which measured 6 MB of HTML before this.
@@ -203,6 +279,9 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
         .limit(CHAPTERS_PER_PAGE).offset((chapter_page - 1) * CHAPTERS_PER_PAGE)
     )
     chapters = chapters_res.scalars().all()
+    if info_only:
+        # Info page only: the chapter list would point at 410s.
+        chapters, chapter_total, chapter_pages, chapter_page = [], 0, 1, 1
 
     comments_res = await db.execute(
         select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(50)
@@ -221,6 +300,8 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
             "chapter_page": chapter_page,
             "chapter_pages": chapter_pages,
             "chapters_per_page": CHAPTERS_PER_PAGE,
+            "rights_info_only": info_only,
+            "official_url": await rights.official_url(db, novel_id) if info_only else None,
             "jsonld": [
                 script_safe(book_jsonld(novel, site_base(request))),
                 script_safe(breadcrumb_jsonld(
@@ -236,6 +317,8 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
     novel = await db.get(Novel, novel_id) if novel_id else None
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel, need_text=True):
+        return gone
     if request.url.path != chapter_path(novel, chapter_index):
         return moved(chapter_path(novel, chapter_index), request)
 
@@ -283,11 +366,13 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
 
 
 @router.get("/api/novels/{novel_id}/chapters")
-async def get_novel_chapters_api(novel_id: int, db: AsyncSession = Depends(get_db)):
+async def get_novel_chapters_api(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     novel_res = await db.execute(select(Novel).where(Novel.id == novel_id))
     novel = novel_res.scalar_one_or_none()
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel, need_text=True):
+        return gone
 
     chapters_res = await db.execute(
         select(Chapter.chapter_index, Chapter.chapter_title_vi, Chapter.chapter_title_raw, Chapter.status)
@@ -312,6 +397,8 @@ async def toggle_favorite_endpoint(novel_id: int, request: Request, db: AsyncSes
     novel = novel_res.scalar_one_or_none()
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel):
+        return gone
 
     await count_interaction(db, request, Novel, novel_id, "favorite_count", daily=False)
     await db.refresh(novel)
@@ -328,6 +415,8 @@ async def request_translation_endpoint(novel_id: int, request: Request, db: Asyn
     novel = novel_res.scalar_one_or_none()
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel, need_text=True):
+        return gone
 
     await count_interaction(db, request, Novel, novel_id, "request_count", daily=True)
     await db.refresh(novel)
@@ -339,9 +428,12 @@ async def request_translation_endpoint(novel_id: int, request: Request, db: Asyn
 
 
 @router.get("/api/novels/{novel_id}/comments")
-async def get_comments_endpoint(novel_id: int, response: Response, chapter_index: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+async def get_comments_endpoint(novel_id: int, request: Request, response: Response, chapter_index: Optional[int] = None,
+                                db: AsyncSession = Depends(get_db)):
     # Comments change by the minute; the CDN must not keep an old list.
     response.headers["Cache-Control"] = "no-store"
+    if gone := await gone_unless(request, db, await db.get(Novel, novel_id), need_text=chapter_index is not None):
+        return gone
     query = select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False))
     if chapter_index is not None:
         query = query.where(Comment.chapter_index == chapter_index)
@@ -385,8 +477,11 @@ DUPLICATE_WINDOW = datetime.timedelta(minutes=10)
 
 @router.post("/api/novels/{novel_id}/comments")
 async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: Request, db: AsyncSession = Depends(get_db)):
-    if await db.get(Novel, novel_id) is None:
+    novel = await db.get(Novel, novel_id)
+    if novel is None:
         raise HTTPException(404, "Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel, need_text=payload.chapter_index is not None):
+        return gone
     if payload.chapter_index is not None:
         chapter = await db.scalar(select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index == payload.chapter_index))
         if chapter is None:
@@ -499,8 +594,11 @@ async def rate_novel_endpoint(novel_id: int, payload: RatingRequest, request: Re
                               user=Depends(require_user), db: AsyncSession = Depends(get_db)):
     """One rating per reader account; sending another changes it. Totals are kept on the novel."""
     check_origin(request)
-    if await db.get(Novel, novel_id) is None:
+    novel = await db.get(Novel, novel_id)
+    if novel is None:
         raise HTTPException(404, "Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel):
+        return gone
     previous = await db.get(NovelRating, (novel_id, user.id))
     if previous is None:
         db.add(NovelRating(novel_id=novel_id, user_id=user.id, stars=payload.stars))
@@ -536,6 +634,8 @@ async def download_novel_endpoint(
     novel = await db.get(Novel, novel_id)
     if novel is None:
         raise HTTPException(404, "Không tìm thấy truyện.")
+    if gone := await gone_unless(request, db, novel, need_text=True):
+        return gone
     query = select(Chapter).where(Chapter.novel_id == novel_id)
     if start:
         query = query.where(Chapter.chapter_index >= start)
@@ -592,7 +692,7 @@ async def paginate(db, query, page):
 
 
 async def genre_counts(db):
-    rows = (await db.execute(select(Novel.category, func.count(Novel.id)).group_by(Novel.category))).all()
+    rows = (await db.execute(select(Novel.category, func.count(Novel.id)).where(rights.listed()).group_by(Novel.category))).all()
     return {row[0]: row[1] for row in rows}
 
 
@@ -606,7 +706,8 @@ def library_context(**extra):
 @router.get("/covers/default/{novel_id}.svg", include_in_schema=False)
 async def default_cover(novel_id: int, db: AsyncSession = Depends(get_db)):
     from app.covers import default_cover_svg
-    row = (await db.execute(select(Novel.title, Novel.title_vi).where(Novel.id == novel_id))).one_or_none()
+    row = (await db.execute(select(Novel.title, Novel.title_vi).where(Novel.id == novel_id, rights.listed())))\
+        .one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
     title, title_vi = row
@@ -662,7 +763,7 @@ async def library_lookup(response: Response, ids: str = Query("", max_length=800
     if not wanted:
         return {}
     rows = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi, Novel.cover_url, Novel.total_chapters,
-                                    Novel.translated_chapters).where(Novel.id.in_(wanted)))).all()
+                                    Novel.translated_chapters).where(Novel.id.in_(wanted), rights.listed()))).all()
     return {str(row.id): {"title": row.title_vi or row.title, "cover": row.cover_url or "", "total": row.total_chapters or 0,
                           "translated": row.translated_chapters or 0, "path": novel_path(row)} for row in rows}
 
@@ -672,6 +773,7 @@ async def rankings_view(request: Request, board: str = Query("viet"), sort: str 
                         page: int = Query(1, ge=1, le=200), db: AsyncSession = Depends(get_db)):
     board = board if board in ("viet", "trung") else "viet"
     chosen, label, query = catalog.ranked_query(board, sort)
+    query = query.where(rights.listed())
     novels, total = await paginate(db, query, page)
     window_totals = {}
     if chosen in catalog.WINDOWS and novels:
@@ -679,7 +781,7 @@ async def rankings_view(request: Request, board: str = Query("viet"), sort: str 
         rows = await db.execute(select(views.c.novel_id, views.c.total).where(views.c.novel_id.in_([n.id for n in novels])))
         window_totals = {row.novel_id: int(row.total) for row in rows}
     # The source counters are a snapshot; show the reader how old they are.
-    captured = await db.scalar(select(func.max(Novel.source_stats_at))) if board == "trung" else None
+    captured = await db.scalar(select(func.max(Novel.source_stats_at)).where(rights.listed())) if board == "trung" else None
     return templates.TemplateResponse(request=request, name="rankings.html", context=library_context(
         novels=novels, total=total, page=page, page_size=PAGE_SIZE,
         board=board, sort=chosen, sort_label=label, captured_at=captured, window_totals=window_totals,
@@ -692,7 +794,7 @@ async def search_view(request: Request, q: str = Query("", max_length=100),
     term = q.strip()
     novels, total = [], 0
     if term:
-        query = (select(Novel).where(catalog.search_filter(term))
+        query = (select(Novel).where(catalog.search_filter(term), rights.listed())
                  .order_by(desc(Novel.view_count), desc(Novel.updated_at), Novel.id))
         novels, total = await paginate(db, query, page)
     return templates.TemplateResponse(request=request, name="search.html", context=library_context(
@@ -740,7 +842,7 @@ async def idea_search_view(request: Request, q: str = Query("", max_length=300),
                     problem = "empty_index"
                 elif outcome.novel_ids:
                     found = {n.id: n for n in (await db.scalars(
-                        select(Novel).where(Novel.id.in_(outcome.novel_ids)))).all()}
+                        select(Novel).where(Novel.id.in_(outcome.novel_ids), rights.listed()))).all()}
                     novels = [found[i] for i in outcome.novel_ids if i in found]
     return templates.TemplateResponse(request=request, name="idea_search.html", context=library_context(
         term=term, novels=novels, outcome=outcome, problem=IDEA_MESSAGES.get(problem)),
@@ -762,7 +864,7 @@ async def genre_view(request: Request, slug: str, page: int = Query(1, ge=1, le=
         raise HTTPException(status_code=404, detail="Không có thể loại này.")
     status = status if status in catalog.STATUS_LABELS else ""
     sort = sort if sort in catalog.GENRE_SORTS else "doc-nhieu"
-    query = select(Novel).where(Novel.category == slug)
+    query = select(Novel).where(Novel.category == slug, rights.listed())
     if status:
         query = query.where(Novel.source_status == status)
     if translated:
@@ -782,7 +884,7 @@ async def search_api(q: str = Query("", max_length=100), db: AsyncSession = Depe
     term = q.strip()
     if len(term) < 2:
         return {"results": []}
-    rows = (await db.scalars(select(Novel).where(catalog.search_filter(term))
+    rows = (await db.scalars(select(Novel).where(catalog.search_filter(term), rights.listed())
                              .order_by(desc(Novel.view_count), Novel.id).limit(8))).all()
     return {"results": [{"id": n.id, "url": novel_path(n), "title": n.title_vi or n.title, "title_raw": n.title,
                          "author": n.author, "cover_url": n.cover_url,

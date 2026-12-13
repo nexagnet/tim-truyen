@@ -26,7 +26,9 @@ async def run(arguments) -> int:
     if arguments.retry_defaults:
         missing = or_(missing, Novel.cover_url.like(DEFAULT_COVER_PREFIX + "%"))
     async with AsyncSessionLocal() as db:
-        novels = (await db.execute(select(Novel).where(missing).order_by(Novel.id))).scalars().all()
+        # Taken-down works are not fetched from the source again (app/rights.py).
+        novels = (await db.execute(select(Novel).where(missing, Novel.visibility == "public")
+                                   .order_by(Novel.id))).scalars().all()
         print(f"{len(novels)} truyện thiếu bìa{' (tính cả bìa mặc định)' if arguments.retry_defaults else ''}.")
         for novel in novels:
             cover, why = "", "bỏ qua nguồn (--offline)"
