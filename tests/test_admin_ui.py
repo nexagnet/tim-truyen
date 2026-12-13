@@ -46,7 +46,7 @@ async def test_overview_shows_todays_token_use(admin_client, db):
 async def test_every_admin_page_renders(admin_client, sample_novel):
     for path in ("/admin", "/admin/library", f"/admin/batch?ids={sample_novel.id},x", "/admin/sync",
                  f"/admin/novel/{sample_novel.id}?thu=5", "/admin/proposals", "/admin/comments",
-                 "/admin/data-check"):
+                 "/admin/data-check", "/admin/ban-quyen"):
         response = await admin_client.get(path)
         assert response.status_code == 200, path
         assert "data-admin-logout" in response.text
@@ -54,11 +54,12 @@ async def test_every_admin_page_renders(admin_client, sample_novel):
 
 
 @pytest.mark.asyncio
-async def test_data_check_page_sits_in_the_new_frame(admin_client):
-    page = BeautifulSoup((await admin_client.get("/admin/data-check")).text, "html.parser")
+@pytest.mark.parametrize("path", ["/admin/data-check", "/admin/ban-quyen"])
+async def test_data_check_and_rights_pages_sit_in_the_new_frame(admin_client, path):
+    page = BeautifulSoup((await admin_client.get(path)).text, "html.parser")
     current = page.select_one('.a-side a[aria-current="page"]')
-    assert current is not None and current["href"] == "/admin/data-check"
-    assert page.select_one('.a-mhead a[href="/admin/data-check"]') is not None
+    assert current is not None and current["href"] == path
+    assert page.select_one(f'.a-mhead a[href="{path}"]') is not None
     assert len(page.find_all("h1")) == 1
 
 

@@ -22,6 +22,7 @@
             {{ novel.title_vi or novel.title }}
         </a>
         <p class="text-[11px] text-slate-400 font-mono line-clamp-1">Gốc: {{ novel.title }}</p>
+        {% if novel.visibility is defined and novel.visibility == 'info' %}<span class="badge badge-sm bg-amber-500/10 text-amber-300 border-amber-500/30 text-[10px] rounded-lg">Chỉ thông tin</span>{% endif %}
 
         <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
             <span class="badge badge-sm bg-slate-800/90 text-slate-300 border-slate-700/80 text-[10px] gap-1 rounded-lg">

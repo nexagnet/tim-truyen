@@ -55,7 +55,7 @@ def prepare(out: Path) -> None:
 
 async def plan(db, limit: int):
     """URL paths in priority order: fixed pages, genres, novels, then chapters."""
-    from app import catalog
+    from app import catalog, rights
     from app.models import Chapter, Novel
     from app.urls import chapter_path, novel_path
 
@@ -64,12 +64,15 @@ async def plan(db, limit: int):
     for genre in catalog.GENRES:
         yield f"/the-loai/{genre[0]}"
     novels = (await db.execute(
-        select(Novel.id, Novel.title, Novel.title_vi).where(Novel.translated_chapters > 0)
+        select(Novel.id, Novel.title, Novel.title_vi, Novel.visibility)
+        .where(Novel.translated_chapters > 0, rights.listed())
         .order_by(Novel.view_count.desc(), Novel.id))).all()
+    # A work taken down for copyright is never written out; an info-only work keeps its page, no chapters.
     for novel in novels:
         yield novel_path(novel)
-        yield f"/sitemap/novel/{novel.id}.xml"
-    for novel in novels:
+        if rights.is_readable(novel):
+            yield f"/sitemap/novel/{novel.id}.xml"
+    for novel in (n for n in novels if rights.is_readable(n)):
         rows = (await db.execute(
             select(Chapter.chapter_index)
             .where(Chapter.novel_id == novel.id, Chapter.status == "completed", Chapter.content_vi.isnot(None))
