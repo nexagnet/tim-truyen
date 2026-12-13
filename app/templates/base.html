@@ -51,14 +51,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
     {% block fonts %}{% endblock %}
 
-    <link href="/static/css/app.css" rel="stylesheet">
-    <link href="/static/css/site.css" rel="stylesheet">
+    <link href="{{ asset('css/app.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/site.css') }}" rel="stylesheet">
     {% if turnstile_sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
     {% if cf_analytics_token %}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ cf_analytics_token }}"}'></script>{% endif %}
     <meta name="admin-authenticated" content="{{ 'true' if is_admin else 'false' }}">
-    <script src="/static/js/app.js"></script>
-    <script src="/static/js/lucide-lite.js" defer></script>
-    <script src="/static/js/search.js" defer></script>
+    <script src="{{ asset('js/app.js') }}"></script>
+    <script src="{{ asset('js/lucide-lite.js') }}" defer></script>
+    <script src="{{ asset('js/search.js') }}" defer></script>
     {% block extra_head %}{% endblock %}
 </head>
 {% set current_path = request.url.path if request is defined and request else '' %}
@@ -309,7 +309,7 @@
         <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
     </dialog>
 
-    <script src="/static/js/site.js"></script>
+    <script src="{{ asset('js/site.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

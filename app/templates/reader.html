@@ -304,7 +304,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% if chapter.content_vi %}<script src="/static/js/tts.js"></script>{% endif %}
+{% if chapter.content_vi %}<script src="{{ asset('js/tts.js') }}"></script>{% endif %}
 <script nonce="{{ csp_nonce }}">
     const NOVEL_ID = {{ novel.id }};
     const NOVEL_URL = {{ novel_url(novel)|tojson }};

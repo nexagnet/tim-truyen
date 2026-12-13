@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Tìm truyện qua video review - Tìm Truyện{% endblock %}
-{% block extra_head %}<script src="/static/js/lookup.js" defer></script>{% endblock %}
+{% block extra_head %}<script src="{{ asset('js/lookup.js') }}" defer></script>{% endblock %}
 
 {% block content %}
 <div class="tt-lk space-y-6" data-lookup data-logged-in="{{ 'true' if is_user_authenticated else 'false' }}">

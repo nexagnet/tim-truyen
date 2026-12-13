@@ -9,11 +9,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link href="/static/css/app.css" rel="stylesheet">
-    <link href="/static/css/admin.css" rel="stylesheet">
+    <link href="{{ asset('css/app.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/admin.css') }}" rel="stylesheet">
     <meta name="admin-authenticated" content="{{ 'true' if is_admin else 'false' }}">
-    <script src="/static/js/app.js"></script>
-    <script src="/static/js/lucide.min.js"></script>
+    <script src="{{ asset('js/app.js') }}"></script>
+    <script src="{{ asset('js/lucide.min.js') }}"></script>
 </head>
 {%- set path = request.url.path if request is defined and request else '' -%}
 {%- set model_label = deepseek_model or 'DeepSeek' -%}

@@ -50,7 +50,7 @@ async def test_every_admin_page_renders(admin_client, sample_novel):
         response = await admin_client.get(path)
         assert response.status_code == 200, path
         assert "data-admin-logout" in response.text
-        assert 'href="/static/css/admin.css"' in response.text
+        assert 'href="/static/css/admin.css?v=' in response.text
 
 
 @pytest.mark.asyncio
