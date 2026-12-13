@@ -1,0 +1,152 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Kiểm tra dữ liệu gốc{% endblock %}
+{% block header %}{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+    <div class="glass-card p-6 rounded-3xl border border-slate-800">
+        <h1 class="text-2xl font-black text-slate-100">Kiểm tra dữ liệu tiếng Trung đã cào</h1>
+        <p class="text-xs text-slate-400 leading-relaxed mt-1">
+            Số liệu đọc thẳng từ database, không thay đổi gì. Quét sâu toàn bộ chương bằng bộ lọc quảng cáo:
+            <code>python -m scripts.check_raw_data --full</code>. Dọn dữ liệu cũ: <code>python -m scripts.clean_raw_content</code>
+            (chạy thử, thêm <code>--apply</code> để ghi sau khi sao lưu).
+        </p>
+        <div id="dataReport" class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4"></div>
+        <div id="missingCovers" class="text-xs text-slate-400 mt-3"></div>
+    </div>
+    <div class="glass-card p-6 rounded-3xl border border-slate-800">
+        <h2 class="text-lg font-black text-slate-100">Xem lại chương</h2>
+        <p class="text-xs text-slate-400 mt-1">
+            "Lời tác giả" và "Ảnh minh hoạ" không được gửi đi dịch; trang đọc vẫn hiện, kèm nhãn.
+            Đổi tay thì giữ nguyên qua các lần cào sau.
+        </p>
+        <div class="flex flex-wrap gap-2 mt-3" id="chapterFilters"></div>
+        <div id="chapterList" class="space-y-2 mt-3"></div>
+        <div class="flex gap-2 mt-3" id="chapterPager"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    // Tiêu đề và đoạn trích là chữ cào từ nguồn: chỉ dùng textContent.
+    const FILTERS = {notice: 'Lời tác giả', image: 'Ảnh minh hoạ', refetch: 'Chờ cào lại', manual: 'Đã đổi tay'};
+    const KINDS = {story: 'Truyện', notice: 'Lời tác giả', image: 'Ảnh minh hoạ'};
+    let current = 'notice', page = 1;
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
+
+    function stat(label, value, warn) {
+        const box = el('div', 'p-3 rounded-2xl border ' + (warn ? 'border-amber-500/50' : 'border-slate-800'));
+        box.appendChild(el('div', 'text-[11px] text-slate-400', label));
+        box.appendChild(el('div', 'text-lg font-black ' + (warn ? 'text-amber-400' : 'text-slate-100'), value));
+        return box;
+    }
+
+    async function loadReport() {
+        const response = await fetch('/api/admin/data-check');
+        const r = await response.json();
+        const grid = document.getElementById('dataReport');
+        grid.replaceChildren(
+            stat('Chương có chữ gốc', r.chapters_with_raw + ' / ' + r.chapters + ' (' + r.raw_coverage_pct + '%)'),
+            stat('Lần cào cuối', r.last_raw_fetch ? r.last_raw_fetch.slice(0, 10) + ' (' + r.days_since_last_raw_fetch + ' ngày)' : 'chưa có',
+                 (r.days_since_last_raw_fetch || 0) > r.stale_days),
+            stat('Truyện đang ra chưa cào lại > ' + r.stale_days + ' ngày', r.novels_not_refetched_in_days + ' / ' + r.ongoing_novels),
+            stat('Chương có dấu hiệu quảng cáo', r.chapters_with_ad_signatures, r.chapters_with_ad_signatures > 0),
+            stat('Chương bị cắt (本章未完)', r.chapters_marked_cut, r.chapters_marked_cut > 0),
+            stat('Chương chờ cào lại', r.chapters_flagged_refetch, r.chapters_flagged_refetch > 0),
+            stat('Chương ngắn (< 400 ký tự)', r.short_chapters),
+            stat('Lời tác giả / ảnh', (r.chapter_kinds.notice || 0) + ' / ' + (r.chapter_kinds.image || 0))
+        );
+        const covers = document.getElementById('missingCovers');
+        covers.textContent = r.novels_missing_cover.length
+            ? 'Thiếu bìa: ' + r.novels_missing_cover.map(n => '#' + n.id + ' ' + n.title).join(', ')
+            : 'Truyện nào cũng có bìa.';
+        if (!r.kind_columns_migrated) covers.textContent += ' · Database chưa có cột loại chương (chưa chạy migration).';
+    }
+
+    async function setKind(id, kind, manual, button) {
+        button.disabled = true;
+        try {
+            const response = await fetch('/api/admin/chapters/' + id + '/kind', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({kind: kind, manual: manual})});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) alert(typeof data.detail === 'string' ? data.detail : 'Không đổi được.');
+        } finally {
+            loadChapters(); loadReport();
+        }
+    }
+
+    function row(item) {
+        const box = el('div', 'p-3 rounded-2xl border border-slate-800 space-y-1');
+        box.appendChild(el('div', 'text-sm font-bold text-slate-100',
+            (item.novel_title || '') + ' · chương ' + item.chapter_index + ' · ' + item.title));
+        box.appendChild(el('div', 'text-[11px] text-slate-400',
+            KINDS[item.kind] + (item.manual ? ' (đổi tay)' : '') + (item.needs_refetch ? ' · chờ cào lại' : '') + ' · ' + item.length + ' ký tự'));
+        if (item.preview) box.appendChild(el('div', 'text-xs text-slate-300', item.preview));
+        const actions = el('div', 'flex flex-wrap gap-2 pt-1');
+        Object.keys(KINDS).forEach(kind => {
+            if (kind === item.kind && item.manual) return;
+            const button = el('button', 'btn btn-xs', 'Là ' + KINDS[kind]);
+            button.type = 'button';
+            button.addEventListener('click', () => setKind(item.id, kind, true, button));
+            actions.appendChild(button);
+        });
+        if (item.manual) {
+            const reset = el('button', 'btn btn-xs btn-ghost', 'Trả về tự động');
+            reset.type = 'button';
+            reset.addEventListener('click', () => setKind(item.id, item.kind, false, reset));
+            actions.appendChild(reset);
+        }
+        const link = el('a', 'btn btn-xs btn-ghost', 'Trang quản trị truyện');
+        link.href = '/admin/novel/' + encodeURIComponent(item.novel_id);
+        actions.appendChild(link);
+        box.appendChild(actions);
+        return box;
+    }
+
+    async function loadChapters() {
+        const response = await fetch('/api/admin/data-check/chapters?filter=' + encodeURIComponent(current) + '&page=' + page);
+        const data = await response.json();
+        const filters = document.getElementById('chapterFilters');
+        filters.replaceChildren();
+        Object.keys(FILTERS).forEach(key => {
+            const button = el('button', 'btn btn-xs ' + (key === current ? 'btn-primary' : 'btn-ghost'), FILTERS[key]);
+            button.type = 'button';
+            button.addEventListener('click', () => { current = key; page = 1; loadChapters(); });
+            filters.appendChild(button);
+        });
+        const list = document.getElementById('chapterList');
+        list.replaceChildren();
+        const items = data.items || [];
+        if (!items.length) list.appendChild(el('div', 'text-sm text-slate-500', 'Không có chương nào.'));
+        items.forEach(item => list.appendChild(row(item)));
+        const pager = document.getElementById('chapterPager');
+        pager.replaceChildren();
+        if (page > 1) {
+            const prev = el('button', 'btn btn-xs btn-ghost', 'Trang trước');
+            prev.type = 'button';
+            prev.addEventListener('click', () => { page -= 1; loadChapters(); });
+            pager.appendChild(prev);
+        }
+        if (items.length === data.page_size) {
+            const next = el('button', 'btn btn-xs btn-ghost', 'Trang sau');
+            next.type = 'button';
+            next.addEventListener('click', () => { page += 1; loadChapters(); });
+            pager.appendChild(next);
+        }
+    }
+
+    loadReport();
+    loadChapters();
+})();
+</script>
+{% endblock %}

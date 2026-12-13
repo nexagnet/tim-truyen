@@ -40,7 +40,10 @@ class TranslationManager:
                 TranslationTask.novel_id == novel_id, TranslationTask.active_key.is_not(None)).limit(1))
             if active is not None:
                 return {"status": "already_running", "job_id": active, "message": "Truyện đã có trong hàng đợi."}
-            query = select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index >= start_chapter)
+            # Author's notes, illustration pages and chapters cut short at the
+            # source are never sent to the paid translator.
+            query = select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index >= start_chapter,
+                                             Chapter.kind == "story", Chapter.needs_refetch.is_(False))
             if end_chapter is not None:
                 query = query.where(Chapter.chapter_index <= end_chapter)
             if chapter_ids is not None:

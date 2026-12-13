@@ -68,6 +68,13 @@ class Chapter(Base):
     raw_fetched_at = Column(DateTime, nullable=True)
     source_changed = Column(Boolean, nullable=False, default=False, server_default="0")
     status = Column(String(50), default="pending", index=True) # pending, translating, completed, error
+    # 'story', or an author's note ('notice': leave, thanks, vote begging) or an
+    # illustration page ('image'). Only 'story' chapters are queued for translation.
+    kind = Column(String(16), nullable=False, default="story", server_default="story")
+    # An admin decided ``kind`` by hand; automatic classification leaves it alone.
+    kind_manual = Column(Boolean, nullable=False, default=False, server_default="0")
+    # The stored raw is part of the chapter (a page of several); fetch it again.
+    needs_refetch = Column(Boolean, nullable=False, default=False, server_default="0")
     error_msg = Column(Text, nullable=True)
     translated_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
