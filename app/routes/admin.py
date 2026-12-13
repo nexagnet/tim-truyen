@@ -16,8 +16,10 @@ from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelRights, RightsClaim, TakedownBatch
 from app import catalog, edge_purge
 from app import links, proposals, rights, translation_settings
+from app.lookup import admin_ops as lookup_admin
 from app.schemas import (RightsUpdate, VisibilityUpdate, RightsBulkStatus, TakedownRequest, TakedownConfirm,
                          RightsPolicyUpdate, RightsClaimResolve)
+from app.schemas import LookupDecision, LookupLinkStatus, LookupSiteUpdate
 from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, TranslationLimitsRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
@@ -594,6 +596,85 @@ async def import_proposal_catalog_endpoint(proposal_id: int, db: AsyncSession = 
     item.reviewed_at = utcnow()
     await db.commit()
     return {**result, "proposal": proposals.proposal_dict(item)}
+
+
+# --- Find a novel from a review video ----------------------------------------
+# Review queue for app/lookup: uncertain videos, sites waiting to be enabled, links readers reported,
+# and the home PC's request queue. Nothing here calls YouTube, TikTok, a reading site or DeepSeek.
+
+@router.get("/admin/tim-qua-video", response_class=HTMLResponse)
+async def admin_lookup_view(request: Request, db: AsyncSession = Depends(get_db)):
+    return templates.TemplateResponse(request=request, name="admin/admin_lookup.html", context=await _admin_shell(db))
+
+
+@router.get("/api/admin/lookup/overview")
+async def lookup_overview_endpoint(db: AsyncSession = Depends(get_db)):
+    return await lookup_admin.overview(db)
+
+
+@router.get("/api/admin/lookup/videos")
+async def lookup_videos_endpoint(status: str = Query(default="candidates", max_length=20),
+                                 offset: int = Query(default=0, ge=0, le=100000), db: AsyncSession = Depends(get_db)):
+    if status not in lookup_admin.VIDEO_TABS:
+        raise HTTPException(status_code=400, detail="Trạng thái không hợp lệ.")
+    return {"items": await lookup_admin.list_videos(db, status, offset)}
+
+
+@router.post("/api/admin/lookup/videos/{solution_id}/decide")
+async def lookup_decide_endpoint(solution_id: int, payload: LookupDecision, db: AsyncSession = Depends(get_db)):
+    try:
+        return await lookup_admin.decide_video(db, solution_id, status=payload.status, work_id=payload.work_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+    except lookup_admin.AdminError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.get("/api/admin/lookup/works")
+async def lookup_works_endpoint(q: str = Query(default="", max_length=100), db: AsyncSession = Depends(get_db)):
+    return {"items": await lookup_admin.search_works(db, q)}
+
+
+@router.get("/api/admin/lookup/sites")
+async def lookup_sites_endpoint(db: AsyncSession = Depends(get_db)):
+    return {"items": await lookup_admin.list_sites(db)}
+
+
+@router.post("/api/admin/lookup/sites/{site_id}")
+async def lookup_site_update_endpoint(site_id: int, payload: LookupSiteUpdate, db: AsyncSession = Depends(get_db)):
+    try:
+        return await lookup_admin.update_site(db, site_id, **payload.model_dump())
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Không tìm thấy trang.")
+    except lookup_admin.AdminError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.get("/api/admin/lookup/links")
+async def lookup_links_endpoint(reported: bool = True, offset: int = Query(default=0, ge=0, le=100000),
+                                db: AsyncSession = Depends(get_db)):
+    return {"items": await lookup_admin.list_links(db, reported_only=reported, offset=offset)}
+
+
+@router.post("/api/admin/lookup/links/{link_id}/status")
+async def lookup_link_status_endpoint(link_id: int, payload: LookupLinkStatus, db: AsyncSession = Depends(get_db)):
+    try:
+        return await lookup_admin.set_link_status(db, link_id, payload.status)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Không tìm thấy link.")
+
+
+@router.get("/api/admin/lookup/requests")
+async def lookup_requests_endpoint(db: AsyncSession = Depends(get_db)):
+    return {"items": await lookup_admin.list_requests(db)}
+
+
+@router.post("/api/admin/lookup/requests/{request_id}/retry")
+async def lookup_retry_endpoint(request_id: int, db: AsyncSession = Depends(get_db)):
+    try:
+        return await lookup_admin.retry_request(db, request_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu.")
 
 
 # --- Comment moderation -------------------------------------------------------

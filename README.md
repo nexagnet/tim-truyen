@@ -111,7 +111,7 @@ Tạo file `.env` tại thư mục gốc của dự án:
 ```env
 APIKEY_DEEPSEEK=sk-your-deepseek-api-key-here
 DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_MODEL=deepseek-flash
 MAX_CONCURRENT_TRANSLATIONS=3
 REQUEST_TIMEOUT=90
 ```
