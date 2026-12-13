@@ -51,6 +51,8 @@ docker compose logs -f worker
 | `app/translator/deepseek.py` | Client DeepSeek, chia chunk, kiểm chất lượng output |
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
+| `app/delivery.py` | Nén gzip cho khách chưa đăng nhập, thời gian giữ `/static/*` (giảm băng thông 5 GB/tháng của Render) |
+| `app/view_counter.py` | Gom lượt xem trong RAM, ghi theo `VIEW_FLUSH_SECONDS` (đỡ đánh thức Neon); xem `docs/CHIU_TAI.md` |
 
 ## Ràng buộc bất biến
 

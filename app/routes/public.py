@@ -10,8 +10,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, Fil
 from xml.sax.saxutils import escape as xml_escape
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, desc
-from sqlalchemy.orm import load_only
-from app import config
+from sqlalchemy.orm import defer, load_only
+from app import config, view_counter
 from app.auth import check_origin, require_admin, require_user, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app import comment_guard, legal, turnstile
@@ -239,20 +239,27 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
     if request.url.path != chapter_path(novel, chapter_index):
         return moved(chapter_path(novel, chapter_index), request)
 
-    chap_res = await db.execute(
-        select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index == chapter_index)
-    )
-    chapter = chap_res.scalar_one_or_none()
+    # Every byte read from Neon counts against its 5 GB/month of transfer, and this is the
+    # most-visited page. The Chinese text is only shown when SHOW_RAW_TEXT is on, and the
+    # previous/next chapters only lend their number to a link: before this, one page read
+    # three full chapters (both languages) to show one.
+    chapter_query = select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index == chapter_index)
+    if not config.SHOW_RAW_TEXT:
+        chapter_query = chapter_query.options(defer(Chapter.content_raw, raiseload=True))
+    chapter = (await db.execute(chapter_query)).scalar_one_or_none()
     if not chapter:
         raise HTTPException(status_code=404, detail="Không tìm thấy chương này.")
 
+    neighbour = (Chapter.id, Chapter.novel_id, Chapter.chapter_index, Chapter.chapter_title_raw, Chapter.chapter_title_vi)
     prev_res = await db.execute(
-        select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index < chapter_index).order_by(Chapter.chapter_index.desc()).limit(1)
+        select(Chapter).options(load_only(*neighbour, raiseload=True))
+        .where(Chapter.novel_id == novel_id, Chapter.chapter_index < chapter_index).order_by(Chapter.chapter_index.desc()).limit(1)
     )
     prev_chapter = prev_res.scalar_one_or_none()
 
     next_res = await db.execute(
-        select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index > chapter_index).order_by(Chapter.chapter_index).limit(1)
+        select(Chapter).options(load_only(*neighbour, raiseload=True))
+        .where(Chapter.novel_id == novel_id, Chapter.chapter_index > chapter_index).order_by(Chapter.chapter_index).limit(1)
     )
     next_chapter = next_res.scalar_one_or_none()
 
@@ -572,12 +579,35 @@ async def count_interaction(db, request, model, entity_id, field, daily):
 
 async def record_view(db, request, novel_id):
     """Count a reader once per novel per day, in the total and in the per-day table behind the 7/30-day charts."""
+    if view_counter.enabled():
+        view_counter.batcher.add(request.state.actor_key, novel_id)
+        return
     if await count_interaction(db, request, Novel, novel_id, "view_count", daily=True):
         today = utcnow().date()
         statement = dialect_insert(NovelDailyView).values(novel_id=novel_id, day=today, views=1)
         await db.execute(statement.on_conflict_do_update(index_elements=["novel_id", "day"],
                                                          set_={"views": NovelDailyView.views + 1}))
         await db.commit()
+
+
+@router.post("/api/views/{novel_id}", status_code=204, include_in_schema=False)
+async def view_beacon(novel_id: int, request: Request):
+    """One reader for one novel today, sent by pages that the app did not render.
+
+    Pages exported to Cloudflare (scripts/export_static.py) never reach the app, so a small
+    script on them reports the visit here. With VIEW_FLUSH_SECONDS set this touches no
+    database at all; the counts are written in one batch later.
+    """
+    if not 0 < novel_id < 2**31:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    if view_counter.enabled():
+        view_counter.batcher.add(request.state.actor_key, novel_id)
+        return Response(status_code=204)
+    async with AsyncSessionLocal() as db:
+        if await db.get(Novel, novel_id) is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+        await record_view(db, request, novel_id)
+    return Response(status_code=204)
 
 
 # --- Library: rankings, search, genres --------------------------------------

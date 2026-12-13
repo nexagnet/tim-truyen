@@ -91,8 +91,10 @@ async def test_pages_with_a_session_cookie_are_never_shared(client, sample_novel
 
 
 @pytest.mark.asyncio
-async def test_search_exports_and_api_are_not_edge_cached(client, sample_novel):
-    for path in ("/tim-kiem?q=abc", f"/api/novels/{sample_novel.id}/chapters", f"/novel/{sample_novel.id}/export/txt"):
+async def test_search_and_exports_are_not_edge_cached(client, sample_novel):
+    # The public chapter list API is cached on purpose (tests/test_scaling.py): it is the
+    # same for everyone and every reader drawer would otherwise wake the database.
+    for path in ("/tim-kiem?q=abc", f"/novel/{sample_novel.id}/export/txt"):
         response = await client.get(path)
         assert "public" not in response.headers.get("cache-control", ""), path
 
