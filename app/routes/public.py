@@ -198,7 +198,7 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
     chapters_res = await db.execute(
         select(Chapter)
         .options(load_only(Chapter.id, Chapter.novel_id, Chapter.chapter_index,
-                           Chapter.chapter_title_raw, Chapter.chapter_title_vi, Chapter.status))
+                           Chapter.chapter_title_raw, Chapter.chapter_title_vi, Chapter.status, Chapter.kind))
         .where(Chapter.novel_id == novel_id).order_by(Chapter.chapter_index)
         .limit(CHAPTERS_PER_PAGE).offset((chapter_page - 1) * CHAPTERS_PER_PAGE)
     )
@@ -599,6 +599,20 @@ async def genre_counts(db):
 def library_context(**extra):
     return {"genres": catalog.GENRES, "status_labels": catalog.STATUS_LABELS,
             "idea_search_enabled": bool(config.JEV_API_KEY), **extra}
+
+
+# --- Default covers -------------------------------------------------------------
+
+@router.get("/covers/default/{novel_id}.svg", include_in_schema=False)
+async def default_cover(novel_id: int, db: AsyncSession = Depends(get_db)):
+    from app.covers import default_cover_svg
+    row = (await db.execute(select(Novel.title, Novel.title_vi).where(Novel.id == novel_id))).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    title, title_vi = row
+    svg = default_cover_svg(novel_id, title_vi or title, title if title_vi and title_vi != title else None)
+    # Text only, every value escaped, no script or external reference (see app/covers.py).
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 # --- Progressive web app ------------------------------------------------------

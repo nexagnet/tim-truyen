@@ -15,11 +15,13 @@ from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction
 from app import proposals
-from app.schemas import (ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
+from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
 from app.crawler.identity import work_key
+from app.crawler.cleaner import KIND_LABELS, classify_chapter, clean_content
 from app.crawler.sync_store import merge_catalog
+from app import data_check
 from app.translator import translation_manager
 from app.translator.batch_manager import batch_manager
 from app.exporters import export_to_txt, export_to_epub
@@ -472,3 +474,63 @@ async def delete_comment_endpoint(comment_id: int, db: AsyncSession = Depends(ge
     await db.delete(await _comment_or_404(db, comment_id))
     await db.commit()
     return {"status": "deleted", "id": comment_id}
+
+
+# --- Chinese source data health -------------------------------------------------
+# Read-only report (same numbers as scripts/check_raw_data.py) plus the one write an admin
+# needs by hand: correcting a chapter's kind. A manual kind survives every later sync and
+# cleanup; "Trả về tự động" hands it back to the classifier.
+
+DATA_REVIEW_PAGE = 50
+
+
+@router.get("/admin/data-check", response_class=HTMLResponse)
+async def admin_data_check_view(request: Request):
+    return templates.TemplateResponse(request=request, name="admin/admin_data_check.html", context={})
+
+
+@router.get("/api/admin/data-check")
+async def data_check_endpoint(stale_days: int = Query(default=7, ge=1, le=365), db: AsyncSession = Depends(get_db)):
+    return await data_check.quick_report(db, stale_days=stale_days)
+
+
+@router.get("/api/admin/data-check/chapters")
+async def data_check_chapters(filter: str = Query(default="notice", pattern="^(notice|image|refetch|manual)$"),
+                              novel_id: Optional[int] = Query(default=None, ge=1),
+                              page: int = Query(default=1, ge=1, le=10_000),
+                              db: AsyncSession = Depends(get_db)):
+    query = (select(Chapter.id, Chapter.novel_id, Chapter.chapter_index, Chapter.chapter_title_raw,
+                    Chapter.kind, Chapter.kind_manual, Chapter.needs_refetch,
+                    func.length(Chapter.content_raw).label("length"),
+                    func.substr(Chapter.content_raw, 1, 160).label("preview"), Novel.title_vi, Novel.title)
+             .join(Novel, Novel.id == Chapter.novel_id))
+    if filter == "refetch":
+        query = query.where(Chapter.needs_refetch.is_(True))
+    elif filter == "manual":
+        query = query.where(Chapter.kind_manual.is_(True))
+    else:
+        query = query.where(Chapter.kind == filter)
+    if novel_id:
+        query = query.where(Chapter.novel_id == novel_id)
+    rows = (await db.execute(query.order_by(Chapter.novel_id, Chapter.chapter_index)
+                             .limit(DATA_REVIEW_PAGE).offset((page - 1) * DATA_REVIEW_PAGE))).all()
+    return {"page": page, "page_size": DATA_REVIEW_PAGE, "labels": KIND_LABELS, "items": [{
+        "id": row.id, "novel_id": row.novel_id, "novel_title": row.title_vi or row.title,
+        "chapter_index": row.chapter_index, "title": row.chapter_title_raw, "kind": row.kind or "story",
+        "manual": bool(row.kind_manual), "needs_refetch": bool(row.needs_refetch),
+        "length": row.length or 0, "preview": clean_content(row.preview or "").text[:120],
+    } for row in rows]}
+
+
+@router.post("/api/admin/chapters/{chapter_id}/kind")
+async def set_chapter_kind(chapter_id: int, payload: ChapterKindRequest, db: AsyncSession = Depends(get_db)):
+    chapter = await db.get(Chapter, chapter_id)
+    if chapter is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy chương.")
+    if payload.manual:
+        chapter.kind, chapter.kind_manual = payload.kind, True
+    else:
+        chapter.kind_manual = False
+        chapter.kind = classify_chapter(chapter.chapter_title_raw, chapter.content_raw or "")
+    await db.commit()
+    return {"id": chapter.id, "kind": chapter.kind, "manual": bool(chapter.kind_manual)}

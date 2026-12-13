@@ -1,0 +1,143 @@
+# Mẫu rác/quảng cáo trong nội dung chương cào về (dùng bởi app/crawler/cleaner.py).
+#
+# Thêm mẫu mới: chọn đúng nhóm, viết thêm một dòng, chạy lại
+#   python -m pytest tests/test_cleaner.py -q
+#   python scripts/clean_raw_content.py            # chạy thử, không ghi
+# rồi xem ví dụ trước/sau trước khi --apply.
+#
+# Mọi so khớp làm trên TỪNG DÒNG (nội dung chương tách theo xuống dòng).
+# Một dòng bị bỏ khi khớp bất kỳ mẫu nào dưới đây. Câu truyện bình thường có
+# chữ "继续阅读", "下一页" KHÔNG bị bỏ: chỉ các câu nhắc bấm sang trang mới bị bỏ.
+
+# Dòng chứa nguyên văn một trong các chuỗi này thì bỏ cả dòng.
+contains = [
+    "请记住本书首发域名",
+    "手机版阅读网址",
+    "精华书阁启用新地址",
+    "请务必保存好书签",
+    "请重新收藏书签",
+    "欢迎广大书友光临阅读",
+    "最新、最快、最火的连载作品尽在",
+    "手机用户请浏览阅读",
+    "更优质的阅读体验来自",
+    "请退出转码页面",
+    "阅读最新章节。",
+    "最快更新无错小说阅读",
+    "纯文字在线阅读本站域名",
+    "感谢各位书友的支持，您的支持就是我们最大的动力",
+    "那里有更快、更清晰的小说章节",
+    "本小说最新章节在首发",
+    "免费小说app，支持小说下载",
+    "推荐一款免费小说app",
+    # Thêm sau khi quét các dòng ngắn thật trong database (13/12/2026)
+    "手机请访问",
+    "手机同步阅读请访问",
+    "手机用户请到",
+    "点击下载本站app",
+    "下载爱阅app",
+    "请先收藏此页",
+    "注册本站会员",
+    "手机访问的帅哥美女",
+    "无错版本在",
+    "首发本小说",
+    "来自我爱看书网",
+]
+
+# Dòng KHỚP NGUYÊN DÒNG (sau khi bỏ khoảng trắng hai đầu) thì bỏ.
+exact = [
+    "www.piaotia.com",
+    "飘天文学",
+    "()",
+    "（）",
+    "(《》)",
+]
+
+# Biểu thức chính quy (Python re), khớp ở bất kỳ đâu trong dòng thì bỏ cả dòng.
+regex = [
+    # Chữ của link chương ở cuối trang: "第145章 抢锤子的来了免费."
+    '^第[0-9一二三四五六七八九十百千零〇两]+[章节回].{0,60}免费[.。]?$',
+    # Dòng chỉ còn mảnh HTML: "&lt;/a&gt;&lt;a&gt;&lt;/a&gt;" (sau khi giải mã entity)
+    '^(\s*</?[a-zA-Z][^<>]{0,40}>\s*)+$',
+    # "网www.欢迎…" và các dòng chỉ là tên miền
+    '^[网站点：:\s]*(https?://)?(www|wap|m)\.[a-z0-9.\-]*[;；]?$',
+    '^[a-z0-9.\-]+\.(com|net|org|cc|la|info|me|xyz|top|vip)$',
+    # Link nguồn bị cắt tên miền: "(https:///b/72/72679/)"
+    '^[（(]?https?:/{2,}[^\s（）()]*[）)]?$',
+]
+
+# So khớp mềm cho quảng cáo cố tình chen ký tự rác (塔读小说, 69书吧, 公众号...).
+# Trước khi so, bỏ hết ký tự trong `junk_chars`, khoảng trắng và dấu câu.
+# Một dòng bị bỏ khi bản đã lọc chứa MỌI chữ trong một bộ `all_of`
+# và dài không quá `max_len` ký tự (để không đụng câu truyện dài có chữ trùng).
+junk_chars = "~*@&^<>-.。_=+·—–，,!！:：;；'\"`|/\\()（）[]【】{}#%$？?、 "
+
+[[fuzzy]]
+all_of = ["塔读"]
+max_len = 80
+# "塔读" đứng một mình hoặc cùng các chữ quảng cáo; tên riêng có chữ 塔
+# ("塔塔点了点头", "丹塔") không chứa cụm 塔读 nên không bị đụng.
+
+[[fuzzy]]
+all_of = ["69书吧"]
+max_len = 80
+
+[[fuzzy]]
+all_of = ["书友大本营"]
+max_len = 120
+
+[[fuzzy]]
+all_of = ["公众号", "红包"]
+max_len = 120
+
+[[fuzzy]]
+all_of = ["公众号", "现金"]
+max_len = 120
+
+[[fuzzy]]
+all_of = ["首发", "APP"]
+max_len = 80
+
+[[fuzzy]]
+all_of = ["免费阅读", "无广告"]
+max_len = 80
+
+# Dòng tác giả xin phiếu/xin theo dõi, nhóm chat. Không phải lời truyện, dịch ra
+# chỉ thêm rác. Bỏ khi dòng ngắn (<= max_len) và KHÔNG có ngoặc hội thoại.
+[author_appeals]
+enabled = true
+max_len = 70
+regex = [
+    '求(月票|推荐票|推荐|订阅|收藏|追读|追订|首订|票票|保底|三江票|一波月票)',
+    '(书友群|群号|企鹅开书友群|QQ群|qq群)',
+]
+dialogue_marks = "“”「」『』\""
+
+# Câu nhắc bấm sang trang. Bỏ dòng; nếu sau nó không còn lời truyện nào
+# (chỉ còn quảng cáo) thì chương bị CẮT: cào lại, không lưu nửa chương.
+[page_markers]
+regex = [
+    '^[（(]?本章未完[，,]?\s*请点击下一页继续[）)]?[。.!！]?$',
+    '^这章没有结束[，,]请点击下一页继续阅读[！!。]?$',
+    '^本小章还未完[，,]请点击下一页继续阅读后面精彩内容[！!。]?$',
+    '^[（(]?本章未完[，,]?\s*点击下一页继续阅读[）)]?[。.!！]?$',
+]
+# Chuỗi tìm trong dòng để biết trang còn trang sau (dùng khi cào).
+continue_hints = ["本章未完", "点击下一页继续", "本小章还未完", "这章没有结束"]
+
+# Dấu "chưa hết" của tác giả, gỡ khỏi dòng (không phải chương bị cắt).
+[inline]
+remove = [
+    # 【未完待续】, (未完待续。如果您喜欢这部作品…) và biến thể
+    '[【\[(（]+\s*未完待续[^】\]）)\n]{0,120}[】\]）)]*',
+    # Ảnh minh hoạ nguồn: [[[cp|www.piaotia.com/chapters/…jpg]]] hoặc [[[cp|w:300|h:300|a:l]]]
+    '\[\[\[cp\|[^\]\n]{0,300}\]\]\]',
+    # Ngoặc tựa rỗng "(《》)" dính sau tiêu đề
+    '[（(]《》[）)]',
+    # Tên miền/URL chen trong câu
+    '(https?://)?(www|wap|m)\.[a-z0-9\-]+(\.[a-z0-9\-]+)*\.(com|net|org|cc|la|info|me|xyz|top|vip)(/[\w./\-]*)?',
+]
+# Lời xin phiếu trong ngoặc dính sau câu truyện hay tiêu đề lặp lại:
+# "…惟愿诸君引以为戒！（求收藏、求推荐）" -> giữ câu, bỏ phần ngoặc.
+inline_appeals = [
+    '[（(][^（）()\n]{0,30}求(收藏|推荐|月票|推荐票|订阅|支持|三连|追读|票)[^（）()\n]{0,40}[）)]',
+]

@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 
 from app.chapter_text import is_ad_line
 
-from .base import BaseCrawler
+from .base import BaseCrawler, fetch_paged_chapter, find_next_page
 from .security import MAX_CATALOG_CHAPTERS, canonical_url, same_source_url
 
 
@@ -138,8 +138,13 @@ class PiaotiaCrawler(BaseCrawler):
         return chapters
 
     async def get_chapter_content(self, chapter_url: str) -> dict[str, str]:
-        html = await self.fetch_html(canonical_url(chapter_url))
+        return await fetch_paged_chapter(self, canonical_url(chapter_url), self.parse_chapter_page)
+
+    @staticmethod
+    def parse_chapter_page(html: str, page_url: str) -> tuple[str, str, str | None]:
+        """(title, text, next page of the same chapter) for one source page."""
         soup = BeautifulSoup(html, "html.parser")
+        next_page = find_next_page(soup, page_url)
         heading = soup.find("h1")
         title = heading.get_text(" ", strip=True) if heading else ""
         body = soup.select_one("#content, #chaptercontent, .chapter-content")
@@ -157,4 +162,4 @@ class PiaotiaCrawler(BaseCrawler):
             word in line for word in ("上一章", "下一章", "返回目录", "加入书签", "推荐本书", "飘天文学")))
         if not content:
             raise ValueError("Không tìm thấy nội dung chương (content).")
-        return {"title": title, "content": content}
+        return title, content, next_page

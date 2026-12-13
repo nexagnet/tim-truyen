@@ -108,13 +108,27 @@ class PinnedTransport(httpx.AsyncBaseTransport):
         await self.transport.aclose()
 
 
+def min_interval_seconds() -> float:
+    """Pause between two requests to the same source host.
+
+    Default 1 s; a scheduled night-time run can be gentler
+    (CRAWLER_MIN_INTERVAL_SECONDS=2). Clamped so a typo can neither hammer the
+    source nor stall a run for minutes per page.
+    """
+    try:
+        value = float(os.getenv("CRAWLER_MIN_INTERVAL_SECONDS", "1.0"))
+    except ValueError:
+        value = 1.0
+    return min(30.0, max(0.5, value))
+
+
 async def _rate_limit(host: str):
     loop = asyncio.get_running_loop()
     rates = _loop_rates.setdefault(loop, {})
     lock, previous = rates.setdefault(host, (asyncio.Lock(), 0.0))
     async with lock:
         previous = rates[host][1]
-        await asyncio.sleep(max(0.0, previous + 1.0 - loop.time()))
+        await asyncio.sleep(max(0.0, previous + min_interval_seconds() - loop.time()))
         rates[host] = (lock, loop.time())
 
 
