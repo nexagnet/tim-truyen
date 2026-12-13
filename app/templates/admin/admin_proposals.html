@@ -1,89 +1,110 @@
 {% extends "admin/admin_base.html" %}
 
-{% block title %}Đề xuất truyện từ radar - Truyện Dịch Việt{% endblock %}
+{% block title %}Đề xuất từ radar{% endblock %}
+{% block heading %}Đề xuất từ radar{% endblock %}
+{% block subheading %}<p>Truyện radar tìm thấy từ video đang lan truyền. Duyệt chỉ đánh dấu; nạp mục lục không dịch.</p>{% endblock %}
 
 {% block content %}
-<div class="space-y-5">
-    <div class="glass-card p-6 rounded-3xl border border-slate-800">
-        <h1 class="text-2xl font-black text-slate-100">Đề xuất truyện từ radar</h1>
-        <p class="text-xs text-slate-400 leading-relaxed mt-1">
-            Hàng chờ duyệt. Duyệt chỉ đánh dấu; "Nạp mục lục" chỉ lấy thông tin và danh sách chương từ nguồn.
-            Không có nút nào ở đây tự dịch: dịch vẫn bật tay ở trang của từng truyện.
-        </p>
-        <div class="flex flex-wrap gap-2 mt-3" id="proposalFilters"></div>
+<div class="a-grid side">
+    <div>
+        <div class="a-chips" role="tablist" aria-label="Trạng thái đề xuất" id="proposalFilters" style="margin-bottom:12px"></div>
+        <div class="a-note amber" style="margin-bottom:12px">Tên tiếng Việt, số lượt xem và mức khớp là do radar tự đoán. Hãy mở link nguồn kiểm tra trước khi nạp.</div>
+        <div id="proposalList" role="tabpanel" aria-live="polite"></div>
     </div>
-    <div id="proposalList" class="space-y-3"></div>
+    <aside class="a-card" aria-labelledby="howRadar">
+        <h2 id="howRadar">Radar hoạt động thế nào</h2>
+        <ol class="a-steps">
+            <li>Radar xem các video đang lan truyền và đoán video nói về truyện nào.</li>
+            <li>Truyện tìm thấy trên nguồn tiếng Trung được đưa vào đây để chờ duyệt.</li>
+            <li>Bạn duyệt hoặc loại. Duyệt rồi mới nạp mục lục vào kho được.</li>
+            <li>Nạp mục lục không dịch và không tốn tiền. Dịch vẫn bấm tay trong Phòng dịch.</li>
+        </ol>
+    </aside>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
-(function () {
-    // Mọi chữ đến từ radar (tên, giới thiệu, URL) là dữ liệu không tin cậy: chỉ dùng textContent.
+(() => {
+    // Everything from the radar (names, blurbs, URLs, evidence) is untrusted: textContent only.
     const STATUSES = ['proposed', 'approved', 'imported', 'rejected', 'duplicate'];
-    const LABELS = {proposed: 'Chờ duyệt', approved: 'Đã duyệt', imported: 'Đã nạp', rejected: 'Đã loại', duplicate: 'Trùng'};
+    const LABELS = { proposed: 'Chờ duyệt', approved: 'Đã duyệt', imported: 'Đã nạp', rejected: 'Đã loại', duplicate: 'Trùng' };
+    const TONES = { proposed: 'amber', approved: 'blue', imported: 'jade', rejected: 'red', duplicate: '' };
     let current = 'proposed';
+    const el = adm.el;
 
-    function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text !== undefined && text !== null) node.textContent = text;
-        return node;
+    async function act(id, action, button, message) {
+        adm.busy(button, true);
+        try { await adm.api(`/api/admin/proposals/${encodeURIComponent(id)}/${action}`, { method: 'POST' }); showToast(message, 'success'); }
+        catch (error) { showToast(error.message, 'error'); }
+        load();
     }
 
-    async function act(id, action, button) {
-        button.disabled = true;
-        try {
-            const response = await fetch('/api/admin/proposals/' + id + '/' + action, {method: 'POST'});
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) alert(typeof data.detail === 'string' ? data.detail : 'Không thực hiện được.');
-        } finally {
-            load();
-        }
+    function matchTag(score) {
+        if (typeof score !== 'number' || !isFinite(score)) return null;
+        const pct = Math.round(score <= 1 ? score * 100 : score);
+        return el('span', 'a-tag ' + (pct >= 85 ? 'jade' : pct >= 70 ? 'amber' : 'red'), `Khớp ${pct}%`);
     }
 
     function card(item) {
-        const box = el('div', 'glass-card p-4 rounded-2xl border border-slate-800 space-y-1');
-        box.appendChild(el('div', 'font-bold text-slate-100', item.title_zh + (item.title_vi ? ' / ' + item.title_vi : '')));
-        box.appendChild(el('div', 'text-xs text-slate-400', (item.author ? 'Tác giả: ' + item.author + ' · ' : '') + (item.source_name || '')));
-        if (item.blurb) box.appendChild(el('div', 'text-xs text-slate-300', item.blurb.slice(0, 300)));
-        box.appendChild(el('div', 'text-[11px] font-mono text-slate-500 break-all', item.source_url));
-        if (item.evidence) box.appendChild(el('div', 'text-[11px] text-slate-500 break-all', JSON.stringify(item.evidence)));
-        if (item.note) box.appendChild(el('div', 'text-[11px] text-amber-400', item.note));
-        const row = el('div', 'flex gap-2 pt-2');
-        const add = (label, action) => {
-            const button = el('button', 'btn btn-xs', label);
+        const box = el('article', 'a-prop');
+        const head = el('div', 'a-row');
+        head.style.justifyContent = 'space-between';
+        const names = el('div');
+        names.append(el('h3', '', item.title_vi || item.title_zh), el('div', 'zh', item.title_vi ? item.title_zh : ''));
+        const tags = el('div', 'a-actions');
+        tags.append(el('span', 'a-tag ' + (TONES[item.status] || ''), LABELS[item.status] || item.status));
+        const evidence = item.evidence && typeof item.evidence === 'object' ? item.evidence : {};
+        const match = matchTag(evidence.score);
+        if (match) tags.append(match);
+        head.append(names, tags);
+        box.append(head);
+
+        const meta = el('div', 'meta');
+        if (item.author) meta.append(el('span', '', 'Tác giả: ' + item.author));
+        if (item.source_name) meta.append(el('span', '', 'Nguồn: ' + item.source_name));
+        if (typeof evidence.views === 'number') meta.append(el('span', '', adm.num(evidence.views) + ' lượt xem'));
+        box.append(meta);
+        if (item.blurb) box.append(el('p', 'blurb', item.blurb.slice(0, 400)));
+        box.append(el('div', 'mono faint', item.source_url));
+        const extra = Object.entries(evidence).filter(([key]) => !['score', 'views'].includes(key));
+        if (extra.length) box.append(el('div', 'faint', extra.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')));
+        if (item.note) box.append(el('div', 't-amber', 'Ghi chú: ' + item.note));
+
+        const row = el('div', 'a-actions');
+        const add = (label, cls, action, message) => {
+            const button = el('button', 'a-btn sm ' + cls, label);
             button.type = 'button';
-            button.addEventListener('click', () => act(item.id, action, button));
-            row.appendChild(button);
+            button.addEventListener('click', () => act(item.id, action, button, message));
+            row.append(button);
         };
-        if (item.status === 'proposed') { add('Duyệt', 'approve'); add('Loại', 'reject'); }
-        if (item.status === 'approved') { add('Nạp mục lục (không dịch)', 'import'); add('Loại', 'reject'); }
+        if (item.status === 'proposed') { add('Duyệt', 'primary', 'approve', 'Đã duyệt.'); add('Loại', 'ghost', 'reject', 'Đã loại.'); }
+        if (item.status === 'approved') { add('Nạp mục lục (không dịch)', 'primary', 'import', 'Đã nạp mục lục.'); add('Loại', 'ghost', 'reject', 'Đã loại.'); }
         if (item.novel_id) {
-            const link = el('a', 'btn btn-xs btn-ghost', 'Mở trang quản trị truyện');
+            const link = el('a', 'a-btn sm', 'Mở phòng dịch');
             link.href = '/admin/novel/' + encodeURIComponent(item.novel_id);
-            row.appendChild(link);
+            row.append(link);
         }
-        box.appendChild(row);
+        if (row.childElementCount) box.append(row);
         return box;
     }
 
     async function load() {
-        const response = await fetch('/api/admin/proposals?status=' + encodeURIComponent(current));
-        const data = await response.json();
+        let data;
+        try { data = await adm.api('/api/admin/proposals?status=' + encodeURIComponent(current)); }
+        catch (error) { showToast(error.message, 'error'); return; }
         const filters = document.getElementById('proposalFilters');
-        filters.replaceChildren();
-        STATUSES.forEach(status => {
-            const button = el('button', 'btn btn-xs ' + (status === current ? 'btn-primary' : 'btn-ghost'),
-                              LABELS[status] + ' (' + ((data.counts || {})[status] || 0) + ')');
+        filters.replaceChildren(...STATUSES.map((status) => {
+            const button = el('button', 'a-chip', LABELS[status] + ' ');
             button.type = 'button';
+            button.setAttribute('role', 'tab');
+            button.setAttribute('aria-selected', String(status === current));
+            button.append(el('span', 'n', String((data.counts || {})[status] || 0)));
             button.addEventListener('click', () => { current = status; load(); });
-            filters.appendChild(button);
-        });
+            return button;
+        }));
         const list = document.getElementById('proposalList');
-        list.replaceChildren();
-        if (!data.items.length) list.appendChild(el('div', 'text-sm text-slate-500', 'Không có đề xuất nào.'));
-        data.items.forEach(item => list.appendChild(card(item)));
+        list.replaceChildren(...(data.items.length ? data.items.map(card) : [el('div', 'a-note', 'Không có đề xuất nào ở mục này.')]));
     }
     load();
 })();

@@ -22,6 +22,7 @@ from app.crawler.identity import work_key
 from app.crawler.sync_store import merge_catalog
 from app.translator import translation_manager
 from app.translator.batch_manager import batch_manager
+from app.translator.job_models import DailyTokenBudget, TranslationTask, TranslationUsage
 from app.exporters import export_to_txt, export_to_epub
 from app.web import templates
 
@@ -30,27 +31,162 @@ logger = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(require_admin)])
 
 
+# Rough size of one translated chapter, used only for the cost estimates shown
+# before a run starts. The dispatcher reserves the real amount per call.
+EST_TOKENS_PER_CHAPTER = 8000
+
+
+# Times are stored in UTC; the admin reads them in Vietnam time (UTC+7, no DST).
+VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
+
+
+def _local_time(value) -> str:
+    """UTC datetime (naive or aware) or a sync-log 'HH:MM:SS dd/mm/YYYY' string -> 'HH:MM dd/mm' in VN time."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        try:
+            value = datetime.datetime.strptime(value, "%H:%M:%S %d/%m/%Y")
+        except ValueError:
+            return value
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=datetime.timezone.utc)
+    return value.astimezone(VN_TZ).strftime("%H:%M %d/%m")
+
+
+def _budget_context(tokens_today: int) -> dict:
+    """Daily token budget and prices, shared by every page that shows an estimate."""
+    limit = config.TRANSLATION_DAILY_TOKEN_LIMIT
+    return {
+        "tokens_today": tokens_today,
+        "token_limit": limit,
+        "tokens_left": max(0, limit - tokens_today),
+        "est_tokens_per_chapter": EST_TOKENS_PER_CHAPTER,
+        "price_in": config.DEEPSEEK_INPUT_USD_PER_MILLION,
+        "price_out": config.DEEPSEEK_OUTPUT_USD_PER_MILLION,
+        "max_concurrency": config.MAX_CONCURRENT_TRANSLATIONS,
+    }
+
+
+async def _admin_shell(db: AsyncSession) -> dict:
+    """What the sidebar and header show on every admin page."""
+    today = utcnow().date().isoformat()
+    tokens_today = await db.scalar(select(DailyTokenBudget.reserved_tokens).where(DailyTokenBudget.day == today)) or 0
+    counts = await proposals.proposal_counts(db)
+    return {
+        "pending_proposals": counts.get("proposed", 0),
+        "proposal_counts": counts,
+        "auto_translate_on_sync": auto_updater.auto_translate_on_sync,
+        **_budget_context(tokens_today),
+    }
+
+
+async def _novel_usage(db: AsyncSession, novel_ids=None) -> dict:
+    """Tokens and estimated dollars spent per novel, from the usage ledger."""
+    query = (select(Chapter.novel_id,
+                    func.coalesce(func.sum(TranslationUsage.prompt_tokens + TranslationUsage.completion_tokens), 0),
+                    func.coalesce(func.sum(TranslationUsage.estimated_usd), 0.0))
+             .join(Chapter, Chapter.id == TranslationUsage.chapter_id)
+             .group_by(Chapter.novel_id))
+    if novel_ids is not None:
+        query = query.where(Chapter.novel_id.in_(novel_ids))
+    return {novel_id: {"tokens": int(tokens or 0), "usd": float(usd or 0)}
+            for novel_id, tokens, usd in (await db.execute(query)).all()}
+
+
+async def _running_novel_ids(db: AsyncSession) -> set:
+    """Novels with an active translation task (same test as translation_manager.is_running)."""
+    rows = await db.execute(select(TranslationTask.novel_id).where(TranslationTask.active_key.is_not(None)).distinct())
+    return {novel_id for (novel_id,) in rows.all()}
+
+
+async def _all_novels(db: AsyncSession):
+    result = await db.execute(select(Novel).options(load_only(
+        Novel.id, Novel.title, Novel.title_vi, Novel.author, Novel.cover_url, Novel.source_name,
+        Novel.total_chapters, Novel.translated_chapters, Novel.request_count, Novel.updated_at, Novel.created_at,
+    )).order_by(desc(Novel.request_count), desc(Novel.updated_at)))
+    return result.scalars().all()
+
+
 @router.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard_view(request: Request, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Novel).order_by(desc(Novel.request_count), desc(Novel.updated_at)))
-    novels = result.scalars().all()
-
-    total_chapters = sum(n.total_chapters for n in novels)
-    total_translated = sum(n.translated_chapters for n in novels)
+    novels = await _all_novels(db)
+    shell = await _admin_shell(db)
+    error_chapters = await db.scalar(select(func.count()).select_from(Chapter).where(Chapter.status == "error")) or 0
+    # Sum in Python: a Jinja {% set %} inside a loop is not visible after it, which
+    # kept this total at 0 on the old dashboard.
+    total_requests = sum(n.request_count or 0 for n in novels)
+    requested = [n for n in novels if (n.request_count or 0) > 0]
+    waiting = [n for n in requested if (n.translated_chapters or 0) < (n.total_chapters or 0)]
+    batch_status = await batch_manager.get_status()
 
     return templates.TemplateResponse(
         request=request,
         name="admin/admin_dashboard.html",
         context={
+            **shell,
             "novels": novels,
-            "total_chapters_all": total_chapters,
-            "total_translated_all": total_translated,
-            "auto_updater_stats": auto_updater.last_sync_stats,
+            "novel_count": len(novels),
+            "total_chapters_all": sum(n.total_chapters or 0 for n in novels),
+            "total_translated_all": sum(n.translated_chapters or 0 for n in novels),
+            "total_requests": total_requests,
+            "top_requested": requested[:5],
+            "requested_waiting": len(waiting),
+            "error_chapters": error_chapters,
             "auto_updater_enabled": auto_updater.is_enabled,
             "auto_updater_interval": auto_updater.interval_seconds // 60,
-            "sync_logs": auto_updater.sync_logs[-20:],
-            "batch_status": await batch_manager.get_status(),
+            "last_sync_time": _local_time(auto_updater.last_sync_time),
+            "batch_status": batch_status,
+            "running_ids": await _running_novel_ids(db),
         }
+    )
+
+
+@router.get("/admin/library", response_class=HTMLResponse)
+async def admin_library_view(request: Request, db: AsyncSession = Depends(get_db)):
+    novels = await _all_novels(db)
+    running = await _running_novel_ids(db)
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/admin_library.html",
+        context={**await _admin_shell(db), "novels": novels, "running_ids": running},
+    )
+
+
+@router.get("/admin/batch", response_class=HTMLResponse)
+async def admin_batch_view(request: Request, db: AsyncSession = Depends(get_db)):
+    novels = await _all_novels(db)
+    selected = set()
+    for part in request.query_params.get("ids", "").split(","):
+        if part.strip().isdigit():
+            selected.add(int(part))
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/admin_batch.html",
+        context={**await _admin_shell(db), "novels": novels, "selected_ids": selected},
+    )
+
+
+@router.get("/admin/sync", response_class=HTMLResponse)
+async def admin_sync_view(request: Request, db: AsyncSession = Depends(get_db)):
+    interval = auto_updater.interval_seconds // 60
+    next_sync = None
+    if auto_updater.is_enabled and auto_updater.last_sync_time:
+        next_sync = auto_updater.last_sync_time + datetime.timedelta(seconds=auto_updater.interval_seconds)
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/admin_sync.html",
+        context={
+            **await _admin_shell(db),
+            "auto_updater_enabled": auto_updater.is_enabled,
+            "auto_updater_interval": interval,
+            "last_sync_time": _local_time(auto_updater.last_sync_time),
+            "next_sync_time": _local_time(next_sync),
+            "last_sync_stats": auto_updater.last_sync_stats,
+            "sync_logs": [{**log, "local_time": _local_time(log.get("time"))}
+                          for log in reversed(auto_updater.sync_logs[-50:])],
+            "allowed_hosts": config.CRAWLER_ALLOWED_HOSTS,
+        },
     )
 
 
@@ -61,10 +197,26 @@ async def admin_novel_translate_view(novel_id: int, request: Request, db: AsyncS
     if not novel:
         raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
 
+    # The chapter table needs titles and states, not the chapter text itself.
     chapters_res = await db.execute(
-        select(Chapter).where(Chapter.novel_id == novel_id).order_by(Chapter.chapter_index)
+        select(Chapter).options(load_only(
+            Chapter.id, Chapter.novel_id, Chapter.chapter_index, Chapter.chapter_title_raw,
+            Chapter.chapter_title_vi, Chapter.status, Chapter.error_msg, Chapter.translated_at,
+        )).where(Chapter.novel_id == novel_id).order_by(Chapter.chapter_index)
     )
     chapters = chapters_res.scalars().all()
+    chapter_tokens = {chapter_id: int(tokens or 0) for chapter_id, tokens in (await db.execute(
+        select(TranslationUsage.chapter_id,
+               func.sum(TranslationUsage.prompt_tokens + TranslationUsage.completion_tokens))
+        .join(Chapter, Chapter.id == TranslationUsage.chapter_id)
+        .where(Chapter.novel_id == novel_id)
+        .group_by(TranslationUsage.chapter_id))).all()}
+    usage = (await _novel_usage(db, [novel_id])).get(novel_id, {"tokens": 0, "usd": 0.0})
+    chapter_counts = {"done": 0, "error": 0, "pending": 0}
+    for chapter in chapters:
+        key = ("done" if chapter.status == "completed"
+               else "error" if chapter.status in ("error", "needs_review") else "pending")
+        chapter_counts[key] += 1
 
     glossaries_res = await db.execute(
         select(Glossary).where((Glossary.novel_id == novel_id) | (Glossary.novel_id.is_(None)))
@@ -75,9 +227,14 @@ async def admin_novel_translate_view(novel_id: int, request: Request, db: AsyncS
         request=request,
         name="admin/admin_novel_translate.html",
         context={
+            **await _admin_shell(db),
             "novel": novel,
             "chapters": chapters,
             "glossaries": glossaries,
+            "chapter_tokens": chapter_tokens,
+            "usage": usage,
+            "chapter_counts": chapter_counts,
+            "is_running": novel_id in await _running_novel_ids(db),
         }
     )
 
@@ -275,11 +432,12 @@ async def stop_translation_endpoint(novel_id: int):
 
 @router.post("/api/novels/{novel_id}/translate-errors")
 async def translate_errors_endpoint(novel_id: int):
+    # Only the chapters that failed: without errors_only this queued every
+    # untranslated chapter of the novel, which costs far more than the button says.
     result = await translation_manager.start_translation(
         novel_id=novel_id,
         start_chapter=1,
-        concurrency=3,
-        retranslate_completed=False
+        errors_only=True,
     )
     return result
 
@@ -358,8 +516,9 @@ async def delete_glossary_endpoint(glossary_id: int, db: AsyncSession = Depends(
 # and translation remains the separate manual action on the novel's own page.
 
 @router.get("/admin/proposals", response_class=HTMLResponse)
-async def admin_proposals_view(request: Request):
-    return templates.TemplateResponse(request=request, name="admin/admin_proposals.html", context={})
+async def admin_proposals_view(request: Request, db: AsyncSession = Depends(get_db)):
+    return templates.TemplateResponse(request=request, name="admin/admin_proposals.html",
+                                      context=await _admin_shell(db))
 
 
 @router.get("/api/admin/proposals")
@@ -420,8 +579,9 @@ COMMENT_PAGE_SIZE = 30
 
 
 @router.get("/admin/comments", response_class=HTMLResponse)
-async def admin_comments_view(request: Request):
-    return templates.TemplateResponse(request=request, name="admin/admin_comments.html", context={})
+async def admin_comments_view(request: Request, db: AsyncSession = Depends(get_db)):
+    return templates.TemplateResponse(request=request, name="admin/admin_comments.html",
+                                      context=await _admin_shell(db))
 
 
 @router.get("/api/admin/comments")

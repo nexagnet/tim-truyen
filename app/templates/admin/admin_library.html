@@ -1,0 +1,347 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Kho truyện{% endblock %}
+{% block heading %}Kho truyện{% endblock %}
+{% block subheading %}<p>Truyện đã nạp mục lục. Chọn truyện để dịch hoặc đồng bộ chương mới.</p>{% endblock %}
+{% block status_pills %}
+<div class="a-actions">
+    <button type="button" class="a-btn primary" id="openAdd"><i data-lucide="plus" class="ico" aria-hidden="true"></i>Thêm truyện</button>
+</div>
+{% endblock %}
+
+{% block content %}
+{%- set ns = namespace(requested=0, running=0, untranslated=0) -%}
+{%- for n in novels -%}
+    {%- if (n.request_count or 0) > 0 %}{% set ns.requested = ns.requested + 1 %}{% endif -%}
+    {%- if n.id in running_ids %}{% set ns.running = ns.running + 1 %}{% endif -%}
+    {%- if (n.translated_chapters or 0) == 0 %}{% set ns.untranslated = ns.untranslated + 1 %}{% endif -%}
+{%- endfor -%}
+<section class="a-card">
+    <div class="a-card-head">
+        <div class="a-chips" role="group" aria-label="Lọc truyện">
+            <button type="button" class="a-chip" data-filter="all" aria-pressed="true">Tất cả <span class="n">{{ novels | length }}</span></button>
+            <button type="button" class="a-chip" data-filter="co-yeu-cau" aria-pressed="false">Có yêu cầu <span class="n">{{ ns.requested }}</span></button>
+            <button type="button" class="a-chip" data-filter="dang-dich" aria-pressed="false">Đang dịch <span class="n">{{ ns.running }}</span></button>
+            <button type="button" class="a-chip" data-filter="chua-dich" aria-pressed="false">Chưa dịch <span class="n">{{ ns.untranslated }}</span></button>
+        </div>
+        <div class="a-row" style="flex:1 1 360px; justify-content:flex-end">
+            <label class="a-field" style="flex:1 1 200px"><span class="sr-only">Tìm truyện</span>
+                <input type="search" class="a-input" id="librarySearch" placeholder="Tìm theo tên hoặc tác giả" autocomplete="off">
+            </label>
+            <label class="a-field" style="flex:0 1 200px"><span class="sr-only">Sắp xếp</span>
+                <select class="a-select" id="librarySort">
+                    <option value="requests">Nhiều yêu cầu nhất</option>
+                    <option value="updated">Mới cập nhật</option>
+                    <option value="chapters">Nhiều chương nhất</option>
+                    <option value="name">Tên A–Z</option>
+                </select>
+            </label>
+        </div>
+    </div>
+
+    <div class="a-bulk" id="bulkBar" hidden role="region" aria-label="Truyện đã chọn">
+        <div class="grow">
+            <b id="bulkCount">0 truyện</b> đã chọn.
+            <span class="muted" id="bulkEstimate"></span>
+        </div>
+        <div class="a-actions">
+            <button type="button" class="a-btn primary sm" id="bulkQueue"><i data-lucide="list-plus" class="ico" aria-hidden="true"></i>Thêm vào hàng đợi dịch</button>
+            <button type="button" class="a-btn sm" id="bulkSync"><i data-lucide="refresh-cw" class="ico" aria-hidden="true"></i>Đồng bộ nguồn</button>
+            <button type="button" class="a-btn ghost sm" id="bulkClear">Bỏ chọn</button>
+        </div>
+    </div>
+
+    {% if novels %}
+    <div class="a-table-wrap">
+        <table class="a-table" id="libraryTable">
+            <thead>
+                <tr>
+                    <th class="c"><label class="a-check"><input type="checkbox" id="selectPage" aria-label="Chọn cả trang"></label></th>
+                    <th>Truyện</th>
+                    <th class="a-hide-sm">Tác giả</th>
+                    <th class="r a-hide-sm">Chương gốc</th>
+                    <th>Tiến độ dịch</th>
+                    <th class="r">Yêu cầu</th>
+                    <th class="r">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in novels %}
+                {%- set total = n.total_chapters or 0 -%}
+                {%- set done = n.translated_chapters or 0 -%}
+                {%- set pct = ((done / total * 100) if total else 0) | round(1) -%}
+                <tr data-id="{{ n.id }}"
+                    data-search="{{ ((n.title_vi or '') ~ ' ' ~ n.title ~ ' ' ~ (n.author or '')) | lower }}"
+                    data-name="{{ (n.title_vi or n.title) | lower }}"
+                    data-requests="{{ n.request_count or 0 }}" data-chapters="{{ total }}"
+                    data-updated="{{ (n.updated_at or n.created_at).timestamp() | int if (n.updated_at or n.created_at) else 0 }}"
+                    data-pending="{{ [total - done, 0] | max }}"
+                    data-requested="{{ 1 if (n.request_count or 0) > 0 else 0 }}"
+                    data-running="{{ 1 if n.id in running_ids else 0 }}"
+                    data-untranslated="{{ 1 if done == 0 else 0 }}">
+                    <td class="c"><label class="a-check"><input type="checkbox" class="row-select" value="{{ n.id }}" aria-label="Chọn {{ n.title_vi or n.title }}"></label></td>
+                    <td>
+                        <div class="a-novel">
+                            <span class="a-cover" aria-hidden="true">{{ (n.title_vi or n.title)[:1] }}</span>
+                            <div>
+                                <a class="t" href="/admin/novel/{{ n.id }}">{{ n.title_vi or n.title }}</a>
+                                <div class="s">{{ n.title }} · {{ n.source_name }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="a-hide-sm muted">{{ n.author or '—' }}</td>
+                    <td class="r mono a-hide-sm">{{ total | grouped }}</td>
+                    <td>
+                        <div class="a-progress">
+                            <span class="mono">{{ done | grouped }}</span><span class="faint"> / {{ total | grouped }}</span>
+                            {% if n.id in running_ids %}<span class="a-tag blue" style="margin-left:6px">Đang dịch</span>{% endif %}
+                            <div class="a-bar"><span style="width: {{ pct }}%"></span></div>
+                        </div>
+                    </td>
+                    <td class="r">{% if n.request_count %}<span class="a-tag amber mono">{{ n.request_count | grouped }}</span>{% else %}<span class="faint mono">0</span>{% endif %}</td>
+                    <td class="r">
+                        <div class="a-actions" style="justify-content:flex-end; flex-wrap:nowrap">
+                            <a class="a-btn sm" href="/admin/novel/{{ n.id }}">Phòng dịch</a>
+                            <button type="button" class="a-btn ghost sm" data-sync="{{ n.id }}" aria-label="Đồng bộ chương mới cho {{ n.title_vi or n.title }}"><i data-lucide="refresh-cw" class="ico" aria-hidden="true"></i></button>
+                            <button type="button" class="a-btn ghost sm" data-delete="{{ n.id }}" data-name="{{ n.title_vi or n.title }}" aria-label="Xoá {{ n.title_vi or n.title }}"><i data-lucide="trash-2" class="ico t-red" aria-hidden="true"></i></button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="muted" id="noMatch" hidden>Không có truyện nào khớp bộ lọc.</p>
+    <div class="a-pager">
+        <span id="pageInfo"></span>
+        <div class="a-actions">
+            <button type="button" class="a-btn sm" id="prevPage">Trước</button>
+            <button type="button" class="a-btn sm" id="nextPage">Sau</button>
+        </div>
+    </div>
+    {% else %}
+    <div class="a-note">Kho chưa có truyện nào. Bấm “Thêm truyện” để nạp mục lục từ link nguồn hoặc từ bảng xếp hạng.</div>
+    {% endif %}
+</section>
+
+<dialog id="addDialog" aria-labelledby="addTitle">
+    <div class="d-head"><h2 id="addTitle">Thêm truyện</h2><button type="button" class="a-btn ghost sm" data-close-dialog aria-label="Đóng">✕</button></div>
+    <div class="d-body">
+        <div class="a-chips" role="tablist" aria-label="Cách thêm truyện">
+            <button type="button" class="a-chip" role="tab" id="tabLink" aria-selected="true" aria-controls="panelLink">Từ link nguồn</button>
+            <button type="button" class="a-chip" role="tab" id="tabRank" aria-selected="false" aria-controls="panelRank">Từ bảng xếp hạng</button>
+        </div>
+        <form id="panelLink" role="tabpanel" aria-labelledby="tabLink" class="a-options">
+            <label class="a-field"><span>Link mục lục hoặc trang giới thiệu</span>
+                <input class="a-input mono" id="addUrl" type="url" required placeholder="https://www.piaotia.com/html/…/index.html">
+            </label>
+            <label class="a-field"><span>Tên tiếng Việt (không bắt buộc)</span>
+                <input class="a-input" id="addTitleVi" maxlength="255" placeholder="Để trống thì dùng tên gốc">
+            </label>
+            <p class="a-help">Nguồn được phép: Piaotian, Biquge. Nạp mục lục không dịch và không tốn tiền.</p>
+            <div class="a-note amber" id="dupNote" hidden></div>
+            <div class="a-actions" style="justify-content:flex-end">
+                <button type="button" class="a-btn ghost" data-close-dialog>Huỷ</button>
+                <button type="button" class="a-btn" id="addAnyway" hidden>Vẫn nạp bản này</button>
+                <button type="submit" class="a-btn primary" id="addSubmit">Nạp mục lục</button>
+            </div>
+        </form>
+        <form id="panelRank" role="tabpanel" aria-labelledby="tabRank" class="a-options" hidden>
+            <label class="a-field"><span>Thể loại</span>
+                <select class="a-select" id="rankCategory">
+                    <option value="2">Võ hiệp, tu chân (武侠修真)</option>
+                    <option value="1">Huyền huyễn, ma pháp (玄幻魔法)</option>
+                    <option value="0">Mới cập nhật (最新更新)</option>
+                </select>
+            </label>
+            <label class="a-field"><span>Số truyện</span>
+                <select class="a-select" id="rankCount"><option value="5">5 truyện</option><option value="10" selected>10 truyện</option><option value="15">15 truyện</option><option value="20">20 truyện</option></select>
+            </label>
+            <p class="a-help">Chỉ nạp mục lục từ bảng xếp hạng nguồn, không dịch.</p>
+            <div class="a-actions" style="justify-content:flex-end">
+                <button type="button" class="a-btn ghost" data-close-dialog>Huỷ</button>
+                <button type="submit" class="a-btn primary" id="rankSubmit">Nạp mục lục</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<dialog id="deleteDialog" role="alertdialog" aria-labelledby="deleteTitle" aria-describedby="deleteDesc">
+    <div class="d-head"><h2 id="deleteTitle">Xoá truyện?</h2></div>
+    <div class="d-body"><p id="deleteDesc">Xoá <b id="deleteName"></b> cùng toàn bộ chương, bản dịch, từ điển tên riêng và bình luận. Không hoàn tác được.</p></div>
+    <div class="d-foot">
+        <button type="button" class="a-btn ghost" data-close-dialog>Giữ lại</button>
+        <button type="button" class="a-btn danger" id="deleteConfirm">Xoá vĩnh viễn</button>
+    </div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(() => {
+    const PER_PAGE = 10, PER_CHAPTER = {{ est_tokens_per_chapter | int }}, TRY_CHAPTERS = 5;
+    const PRICE_IN = {{ price_in | float }}, PRICE_OUT = {{ price_out | float }};
+    const table = document.getElementById('libraryTable');
+    const rows = table ? [...table.tBodies[0].rows] : [];
+    const state = { filter: 'all', query: '', sort: 'requests', page: 1 };
+    const selected = new Set();
+    const params = new URLSearchParams(location.search);
+    if (['co-yeu-cau', 'dang-dich', 'chua-dich'].includes(params.get('loc'))) state.filter = params.get('loc');
+
+    const filters = {
+        'all': () => true,
+        'co-yeu-cau': (row) => row.dataset.requested === '1',
+        'dang-dich': (row) => row.dataset.running === '1',
+        'chua-dich': (row) => row.dataset.untranslated === '1',
+    };
+    const sorters = {
+        requests: (a, b) => b.dataset.requests - a.dataset.requests || b.dataset.updated - a.dataset.updated,
+        updated: (a, b) => b.dataset.updated - a.dataset.updated,
+        chapters: (a, b) => b.dataset.chapters - a.dataset.chapters,
+        name: (a, b) => a.dataset.name.localeCompare(b.dataset.name, 'vi'),
+    };
+
+    function visibleRows() {
+        const q = state.query.trim().toLowerCase();
+        return rows.filter((row) => filters[state.filter](row) && (!q || row.dataset.search.includes(q)))
+                   .sort(sorters[state.sort]);
+    }
+
+    function render() {
+        if (!table) return;
+        const list = visibleRows();
+        const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+        state.page = Math.min(state.page, pages);
+        const start = (state.page - 1) * PER_PAGE;
+        const shown = list.slice(start, start + PER_PAGE);
+        rows.forEach((row) => { row.hidden = true; });
+        const body = table.tBodies[0];
+        shown.forEach((row) => { row.hidden = false; body.appendChild(row); });
+        document.getElementById('noMatch').hidden = list.length > 0;
+        document.getElementById('pageInfo').textContent = list.length
+            ? `${start + 1}–${start + shown.length} trong ${list.length} truyện` : '';
+        document.getElementById('prevPage').disabled = state.page <= 1;
+        document.getElementById('nextPage').disabled = state.page >= pages;
+        document.querySelectorAll('[data-filter]').forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.filter === state.filter)));
+        const pageBox = document.getElementById('selectPage');
+        pageBox.checked = shown.length > 0 && shown.every((row) => selected.has(row.dataset.id));
+    }
+
+    function renderBulk() {
+        const bar = document.getElementById('bulkBar');
+        bar.hidden = selected.size === 0;
+        document.getElementById('bulkCount').textContent = `${selected.size} truyện`;
+        const est = adm.estimate(selected.size * TRY_CHAPTERS, PER_CHAPTER, PRICE_IN, PRICE_OUT);
+        document.getElementById('bulkEstimate').textContent =
+            `Nếu dịch ${TRY_CHAPTERS} chương mỗi truyện: khoảng ${adm.num(est.tokens)} token, ${adm.usd(est.usd)}. Chưa dịch gì cho đến khi bạn xác nhận ở trang Dịch hàng loạt.`;
+        rows.forEach((row) => { row.querySelector('.row-select').checked = selected.has(row.dataset.id); });
+    }
+
+    document.querySelectorAll('[data-filter]').forEach((chip) => chip.addEventListener('click', () => { state.filter = chip.dataset.filter; state.page = 1; render(); }));
+    const search = document.getElementById('librarySearch');
+    search && search.addEventListener('input', () => { state.query = search.value; state.page = 1; render(); });
+    const sort = document.getElementById('librarySort');
+    sort && sort.addEventListener('change', () => { state.sort = sort.value; render(); });
+    document.getElementById('prevPage')?.addEventListener('click', () => { state.page -= 1; render(); });
+    document.getElementById('nextPage')?.addEventListener('click', () => { state.page += 1; render(); });
+
+    rows.forEach((row) => row.querySelector('.row-select').addEventListener('change', (event) => {
+        event.target.checked ? selected.add(row.dataset.id) : selected.delete(row.dataset.id);
+        renderBulk(); render();
+    }));
+    document.getElementById('selectPage')?.addEventListener('change', (event) => {
+        rows.filter((row) => !row.hidden).forEach((row) => event.target.checked ? selected.add(row.dataset.id) : selected.delete(row.dataset.id));
+        renderBulk();
+    });
+    document.getElementById('bulkClear').addEventListener('click', () => { selected.clear(); renderBulk(); render(); });
+    document.getElementById('bulkQueue').addEventListener('click', () => {
+        location.href = '/admin/batch?ids=' + encodeURIComponent([...selected].join(','));
+    });
+
+    async function syncOne(id) {
+        const data = await adm.api(`/api/admin/sync/novel/${encodeURIComponent(id)}`, { method: 'POST' });
+        if (data && (data.status === 'error' || data.status === 'busy')) throw new Error(data.message);
+        return data && typeof data.new_chapters === 'number' ? data.new_chapters : 0;
+    }
+    document.getElementById('bulkSync').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        adm.busy(button, true);
+        let added = 0, failed = 0;
+        for (const id of selected) {
+            try { added += await syncOne(id); } catch (_) { failed += 1; }
+        }
+        adm.busy(button, false);
+        showToast(`Đã đồng bộ ${selected.size - failed} truyện, thêm ${added} chương mới${failed ? `, ${failed} truyện lỗi` : ''}.`, failed ? 'warning' : 'success');
+    });
+    document.querySelectorAll('[data-sync]').forEach((button) => button.addEventListener('click', async () => {
+        adm.busy(button, true);
+        try { showToast(`Thêm ${await syncOne(button.dataset.sync)} chương mới.`, 'success'); }
+        catch (error) { showToast(error.message, 'error'); }
+        adm.busy(button, false);
+    }));
+
+    const deleteDialog = document.getElementById('deleteDialog');
+    let deleteId = null;
+    document.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', () => {
+        deleteId = button.dataset.delete;
+        document.getElementById('deleteName').textContent = button.dataset.name;
+        deleteDialog.showModal();
+    }));
+    document.getElementById('deleteConfirm').addEventListener('click', async (event) => {
+        adm.busy(event.currentTarget, true);
+        try {
+            await adm.api(`/api/novels/${encodeURIComponent(deleteId)}`, { method: 'DELETE' });
+            location.reload();
+        } catch (error) { showToast(error.message, 'error'); adm.busy(event.currentTarget, false); }
+    });
+
+    // Add dialog
+    const addDialog = document.getElementById('addDialog');
+    document.getElementById('openAdd').addEventListener('click', () => addDialog.showModal());
+    const tabs = { tabLink: 'panelLink', tabRank: 'panelRank' };
+    Object.keys(tabs).forEach((id) => document.getElementById(id).addEventListener('click', () => {
+        Object.entries(tabs).forEach(([tab, panel]) => {
+            document.getElementById(tab).setAttribute('aria-selected', String(tab === id));
+            document.getElementById(panel).hidden = tab !== id;
+        });
+    }));
+    const dupNote = document.getElementById('dupNote'), addAnyway = document.getElementById('addAnyway');
+    async function crawl(allowDuplicate) {
+        const submit = document.getElementById('addSubmit');
+        const titleVi = document.getElementById('addTitleVi').value.trim();
+        adm.busy(submit, true);
+        try {
+            const data = await adm.api('/api/novels/crawl', { json: {
+                url: document.getElementById('addUrl').value.trim(),
+                title_vi: titleVi || null, allow_duplicate: allowDuplicate } });
+            if (data.status === 'duplicate') {
+                dupNote.textContent = data.message;
+                dupNote.hidden = false; addAnyway.hidden = false;
+            } else {
+                showToast(data.message, 'success');
+                setTimeout(() => location.reload(), 800);
+            }
+        } catch (error) { showToast(error.message, 'error'); }
+        adm.busy(submit, false);
+    }
+    document.getElementById('panelLink').addEventListener('submit', (event) => { event.preventDefault(); dupNote.hidden = true; addAnyway.hidden = true; crawl(false); });
+    addAnyway.addEventListener('click', () => crawl(true));
+    document.getElementById('panelRank').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const submit = document.getElementById('rankSubmit');
+        adm.busy(submit, true);
+        try {
+            const data = await adm.api('/api/auto-updater/discover-hot', { json: {
+                category: document.getElementById('rankCategory').value,
+                count: Number(document.getElementById('rankCount').value) } });
+            showToast(data.message, 'success');
+            setTimeout(() => location.reload(), 800);
+        } catch (error) { showToast(error.message, 'error'); }
+        adm.busy(submit, false);
+    });
+
+    if (location.hash === '#xep-hang') { addDialog.showModal(); document.getElementById('tabRank').click(); }
+    render(); renderBulk();
+})();
+</script>
+{% endblock %}
