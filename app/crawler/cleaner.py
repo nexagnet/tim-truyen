@@ -41,6 +41,8 @@ IMAGE_MAX_TEXT = 150
 _IMAGE_MARKER = re.compile(r"\[\[\[cp\|[^\]\n]{0,300}\]\]\]")
 # Lines made only of these are part of the story (silence, dash, scene break), not debris.
 STORY_PUNCTUATION = frozenset(".。…·‥—–―─-*＊=＝#＃")
+# A character shouting or asking with no words ("！", "？？？", "“？！”") is story too.
+_REACTION = re.compile(r'[“"「『]?[？?！!]{1,6}[”"」』]?')
 _TAG = re.compile(r"</?[a-zA-Z][^<>\n]{0,60}>")
 
 
@@ -151,6 +153,8 @@ def is_ad_line(line: str, rules: _Rules | None = None) -> bool:
     if not folded:
         # Nothing but junk characters left: "&lt;/a&gt;" debris, "~~~". But "......", "——" and "*****" are
         # story: a character's silence, a dash, a scene break. Keep those.
+        if _REACTION.fullmatch(stripped):
+            return False
         return not all(ch in STORY_PUNCTUATION or ch.isspace() for ch in stripped)
     for words, max_len in rules.fuzzy:
         if len(folded) <= max_len and all(word in folded for word in words):

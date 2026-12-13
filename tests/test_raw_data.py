@@ -448,3 +448,8 @@ def test_page_prompt_glued_to_the_last_sentence_marks_the_chapter_cut():
     middle = clean_content("第一段。他走了。本章未完，请点击下一页继续\n\n第二页的内容。")
     assert not middle.truncated and "本章未完" not in middle.text and middle.text.endswith("第二页的内容。")
     assert has_continue_hint("他走了。本章未完，请点击下一页继续") and not has_continue_hint("他走了。")
+
+
+@pytest.mark.parametrize("line", ["！", "？？？", "“？！”"])
+def test_wordless_reaction_lines_are_kept(line):
+    assert clean_content(f"正文一。\n\n{line}\n\n正文二。").text == f"正文一。\n\n{line}\n\n正文二。"
