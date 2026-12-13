@@ -17,7 +17,7 @@ x-app: &app
   environment:
     SKIP_DOTENV: "1"
     DATA_DIR: /app/data
-    DEEPSEEK_MODEL: deepseek-v4-flash
+    DEEPSEEK_MODEL: deepseek-flash
   volumes:
     - ${TRUYEN_DATA_PATH:-./data}:/app/data
   stop_grace_period: 90s

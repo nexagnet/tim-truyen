@@ -16,7 +16,7 @@ services:
       - key: JEV_API_KEY
         sync: false
       - key: DEEPSEEK_MODEL
-        value: deepseek-v4-flash
+        value: deepseek-flash
       - key: ADMIN_USERNAME
         sync: false
       - key: ADMIN_PASSWORD_HASH

@@ -3,6 +3,8 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
+from app.chapter_text import is_ad_line
+
 from .base import BaseCrawler
 from .security import MAX_CATALOG_CHAPTERS, canonical_url, same_source_url
 
@@ -151,7 +153,7 @@ class PiaotiaCrawler(BaseCrawler):
         for tag in body.find_all(["script", "style", "table", "a"]):
             tag.decompose()
         lines = [line.strip() for line in body.get_text("\n").splitlines() if line.strip()]
-        content = "\n\n".join(line for line in lines if not any(
+        content = "\n\n".join(line for line in lines if not is_ad_line(line) and not any(
             word in line for word in ("上一章", "下一章", "返回目录", "加入书签", "推荐本书", "飘天文学")))
         if not content:
             raise ValueError("Không tìm thấy nội dung chương (content).")

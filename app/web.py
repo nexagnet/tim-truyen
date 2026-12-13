@@ -1,6 +1,7 @@
 import re
 from fastapi.templating import Jinja2Templates
 from app import config
+from app.chapter_text import chapter_body
 from app.config import BASE_DIR
 
 
@@ -64,4 +65,5 @@ from app.urls import chapter_path, novel_path  # noqa: E402
 templates.env.globals["novel_url"] = novel_path
 templates.env.globals["chapter_url"] = chapter_path
 templates.env.filters["grouped"] = grouped
+templates.env.filters["chapter_body"] = chapter_body
 templates.env.filters["genre"] = genre

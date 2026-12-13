@@ -30,7 +30,7 @@ SESSION_SECRET='paste-long-random-secret-here'
 SESSION_COOKIE_SECURE=true
 APIKEY_DEEPSEEK='paste-private-api-key-here'
 DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-v4-flash
+DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_MAX_TOKENS=8192
 MAX_CONCURRENT_TRANSLATIONS=2
 TRANSLATION_DAILY_TOKEN_LIMIT=100000
@@ -38,7 +38,7 @@ DOMAIN=truyendichviet.example.org
 ACME_EMAIL=you@example.org
 ```
 
-Giữ dấu nháy đơn quanh hash chứa `$` để Compose không nội suy. Tên domain chỉ là mẫu; dùng tên bạn kiểm soát. Model được Compose ghim `deepseek-v4-flash`; client gửi `thinking: {type: disabled}`. Token quota là giới hạn vận hành, **không phải cam kết chi phí tuyệt đối**; đặt thêm giới hạn/tài khoản API phù hợp tại DeepSeek. Không có DeepSeek key thật trong CI.
+Giữ dấu nháy đơn quanh hash chứa `$` để Compose không nội suy. Tên domain chỉ là mẫu; dùng tên bạn kiểm soát. Model được Compose ghim `deepseek-flash`; client gửi `thinking: {type: disabled}`. Token quota là giới hạn vận hành, **không phải cam kết chi phí tuyệt đối**; đặt thêm giới hạn/tài khoản API phù hợp tại DeepSeek. Không có DeepSeek key thật trong CI.
 
 Không đặt `DATABASE_URL` trỏ ra ngoài `/app/data` khi dùng volume mặc định. `CRAWLER_ALLOWED_HOSTS` chỉ liệt kê domain nguồn đã kiểm tra và có quyền khai thác. Không mở truy cập tùy ý để chữa lỗi nguồn không được hỗ trợ.
 

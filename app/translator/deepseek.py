@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 import httpx
 
 from app import config
+from app.chapter_text import strip_ad_lines, strip_leading_title
 
 PROMPT_VERSION = "vi-fiction-v2"
 DEFAULT_SYSTEM_PROMPT = """Bạn là dịch giả tiểu thuyết Trung–Việt.
@@ -157,6 +158,8 @@ class DeepSeekTranslator:
             issues = [*issues, *quality_issues(chunk, result.content, glossary_list)]
         lines = translated[0].splitlines()
         title_vi = lines[0].strip("#* \t") if lines else title_raw
-        return {"title_vi": title_vi[:255], "content_vi": "\n\n".join(translated),
+        # The page prints the title above the text, so keep it out of the body.
+        body = strip_leading_title(strip_ad_lines("\n\n".join(translated)), title_vi) or "\n\n".join(translated)
+        return {"title_vi": title_vi[:255], "content_vi": body,
                 "quality_issues": sorted(set(issues)), "prompt_tokens": total_input,
                 "completion_tokens": total_output, "model": self.model, "prompt_version": PROMPT_VERSION}

@@ -21,13 +21,16 @@ def integer(name: str, default: int, minimum: int = 1, maximum: int = 1_000_000_
 APP_ENV = os.getenv("APP_ENV", "development")
 APIKEY_DEEPSEEK = os.getenv("APIKEY_DEEPSEEK", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 DEEPSEEK_MAX_TOKENS = integer("DEEPSEEK_MAX_TOKENS", 8192, 256, 32768)
 MAX_CONCURRENT_TRANSLATIONS = integer("MAX_CONCURRENT_TRANSLATIONS", 3, 1, 5)
 REQUEST_TIMEOUT = integer("REQUEST_TIMEOUT", 90, 5, 600)
 TRANSLATION_DAILY_TOKEN_LIMIT = integer("TRANSLATION_DAILY_TOKEN_LIMIT", 100_000, 0)
-DEEPSEEK_INPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_INPUT_USD_PER_MILLION", "0.44"))
-DEEPSEEK_OUTPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_OUTPUT_USD_PER_MILLION", "1.32"))
+# deepseek-flash list prices (cache miss, USD per million tokens; api-docs.deepseek.com/quick_start/pricing).
+# Peak hours (01-04 and 06-10 UTC, Mon-Fri) cost 0.30 / 1.20 and everything else half of that. Estimates and
+# spending caps use the peak rate so they never under-count.
+DEEPSEEK_INPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_INPUT_USD_PER_MILLION", "0.30"))
+DEEPSEEK_OUTPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_OUTPUT_USD_PER_MILLION", "1.20"))
 # Idea search ("I only remember the plot"). Jev (TypeSafe) ranks cards that
 # DeepSeek wrote once at ingest; with no key the feature stays off.
 JEV_API_KEY = os.getenv("JEV_API_KEY", "")

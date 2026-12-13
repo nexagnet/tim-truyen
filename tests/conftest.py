@@ -12,7 +12,7 @@ os.environ.update({
     "SKIP_DOTENV": "1", "PYTHON_DOTENV_DISABLED": "1", "APP_ENV": "test",
     "DATA_DIR": str(TEST_DATA),
     "DATABASE_URL": f"sqlite+aiosqlite:///{TEST_DATA / 'test.db'}",
-    "APIKEY_DEEPSEEK": "mock-test-key", "DEEPSEEK_MODEL": "deepseek-v4-flash",
+    "APIKEY_DEEPSEEK": "mock-test-key", "DEEPSEEK_MODEL": "deepseek-flash",
     "ADMIN_USERNAME": "testadmin", "SESSION_COOKIE_SECURE": "false",
     "SESSION_SECRET": "test-only-session-secret-never-use-in-production",
 })

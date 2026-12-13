@@ -192,7 +192,7 @@
             <!-- 1. Pure Vietnamese Mode -->
             <div id="viewModeVi">
                 {% if chapter.content_vi %}
-                    {% for paragraph in chapter.content_vi.split('
+                    {% for paragraph in (chapter|chapter_body).split('
 ') %}
                         {% if paragraph.strip() %}
                         <p class="reading-paragraph">{{ paragraph.strip() }}</p>
@@ -214,7 +214,7 @@
             <!-- 2. Bilingual Mode (Song ngữ từng đoạn) -->
             <div id="viewModeBilingual" class="hidden space-y-6">
                 {% if chapter.content_vi and chapter.content_raw %}
-                    {% set vi_paras = chapter.content_vi.split('
+                    {% set vi_paras = (chapter|chapter_body).split('
 ') %}
                     {% set raw_paras = chapter.content_raw.split('
 ') %}
