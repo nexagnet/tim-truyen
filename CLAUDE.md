@@ -51,6 +51,8 @@ docker compose logs -f worker
 | `app/translator/deepseek.py` | Client DeepSeek, chia chunk, kiểm chất lượng output |
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
 | `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
+| `app/routes/app_api.py` | API JSON chỉ đọc cho app Android (`/api/app/v1`), cùng luật bản quyền với trang web; xem `docs/ANDROID.md` |
+| `android/` | App Android native (Kotlin + Compose); build bằng `.github/workflows/android.yml`, không có SDK ở môi trường dev |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
 | `app/delivery.py` | Nén gzip cho khách chưa đăng nhập, thời gian giữ `/static/*` (giảm băng thông 5 GB/tháng của Render) |
 | `app/view_counter.py` | Gom lượt xem trong RAM, ghi theo `VIEW_FLUSH_SECONDS` (đỡ đánh thức Neon); xem `docs/CHIU_TAI.md` |
