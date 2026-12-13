@@ -18,7 +18,7 @@ function files(dir) {
         return /\.(html|js)$/.test(name) ? [path] : [];
     });
 }
-const sources = [...files(join(root, 'app/templates')), ...['site.js', 'search.js', 'app.js'].map((name) => join(root, 'app/static/js', name))];
+const sources = [...files(join(root, 'app/templates')), ...['site.js', 'search.js', 'app.js', 'lookup.js'].map((name) => join(root, 'app/static/js', name))];
 const wanted = new Set(ALWAYS);
 for (const path of sources) {
     const text = readFileSync(path, 'utf8');

@@ -10,7 +10,7 @@ const shared = {
 };
 
 module.exports = {
-    content: ['./app/templates/**/*.html', './app/static/js/app.js', './app/static/js/site.js'],
+    content: ['./app/templates/**/*.html', './app/static/js/app.js', './app/static/js/site.js', './app/static/js/lookup.js'],
     darkMode: 'class',
     theme: {
         extend: {

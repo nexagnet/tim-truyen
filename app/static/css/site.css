@@ -572,3 +572,25 @@ body[data-tts]::after { content: ""; display: block; height: 45vh; }   /* chỗ 
 @media (min-width: 1536px) {
     .tt-with-aside .tt-grid-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+/* ---------- Tìm truyện qua video (/tim-qua-video) ---------- */
+.tt-lk-title { font-weight: 800; letter-spacing: -.01em; line-height: 1.2; font-size: clamp(1.3rem, 2.6vw, 1.65rem); }
+.tt-lk-title-sm { font-size: 1.1rem; }
+.tt-lk-why { display: flex; gap: .5rem; align-items: flex-start; font-size: .875rem; padding: .6rem .75rem; border-radius: .75rem;
+    background: oklch(var(--p) / .08); color: oklch(var(--bc) / .85); }
+.tt-lk-links { display: grid; gap: .5rem; }
+.tt-lk-link { display: flex; align-items: stretch; gap: .5rem; }
+.tt-lk-link-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: .5rem;
+    padding: .65rem .8rem; border-radius: .8rem; background: oklch(var(--b1)); border: 1px solid oklch(var(--bc) / .08);
+    transition: border-color .2s var(--tt-ease); }
+a.tt-lk-link-main:hover { border-color: oklch(var(--p) / .5); }
+.tt-lk-link-site { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-lk-link-facts { grid-column: 1; font-size: .78rem; color: oklch(var(--bc) / .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-lk-link-go { grid-column: 2; grid-row: 1 / span 2; }
+.tt-lk-report { flex-shrink: 0; display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; padding: 0 .6rem;
+    border-radius: .8rem; color: oklch(var(--bc) / .55); border: 1px dashed oklch(var(--bc) / .15); }
+.tt-lk-report:hover:not(:disabled) { color: oklch(var(--er)); border-color: oklch(var(--er) / .5); }
+.tt-lk-step { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; margin-right: .35rem; border-radius: 999px;
+    font-size: .72rem; font-weight: 800; background: oklch(var(--p) / .14); color: oklch(var(--p)); }
+.tt-lk-home { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+.tt-lk-home-text { flex: 1 1 16rem; min-width: 0; }

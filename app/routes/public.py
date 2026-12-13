@@ -163,7 +163,7 @@ async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
 async def sitemap_pages(request: Request):
     """Pages that exist whether or not anything is translated yet, so the index is never an empty shell."""
     base = site_base(request)
-    paths = ["/", "/the-loai", "/bang-xep-hang"] + [f"/the-loai/{slug}" for slug, *_ in catalog.GENRES] \
+    paths = ["/", "/the-loai", "/bang-xep-hang", "/tim-qua-video"] + [f"/the-loai/{slug}" for slug, *_ in catalog.GENRES] \
         + [f"/{slug}" for slug in legal.ORDER]
     return xml_document("urlset", [(base + path, None) for path in paths], "url")
 
@@ -802,6 +802,9 @@ async def web_manifest():
         "description": "Tìm truyện hay và đọc bản tiếng Việt, trên web hay ngay trên điện thoại.",
         "start_url": "/?source=pwa", "scope": "/", "display": "standalone",
         "background_color": "#0b1120", "theme_color": "#0b1120",
+        # Android: "Chia sẻ" một video TikTok/YouTube sang Tìm Truyện mở thẳng trang tìm qua video.
+        "share_target": {"action": "/tim-qua-video", "method": "GET",
+                         "params": {"title": "title", "text": "text", "url": "url"}},
         "icons": [
             {"src": "/static/brand/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/static/brand/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -938,6 +941,30 @@ async def idea_search_view(request: Request, q: str = Query("", max_length=300),
     return templates.TemplateResponse(request=request, name="idea_search.html", context=library_context(
         term=term, novels=novels, outcome=outcome, problem=IDEA_MESSAGES.get(problem)),
         headers={"X-Robots-Tag": "noindex, nofollow"})
+
+
+def _shared_video_text(*parts: str) -> str:
+    """Nút Chia sẻ trên điện thoại gửi link trong `url` hoặc lẫn trong `text`; lấy phần có link trước."""
+    values = [" ".join((part or "").split()) for part in parts]
+    for value in values:
+        if "youtu" in value.lower() or "tiktok" in value.lower():
+            return value[:2000]
+    return next((value[:2000] for value in values if value), "")
+
+
+@router.get("/tim-qua-video", response_class=HTMLResponse)
+async def video_lookup_view(request: Request, url: str = Query("", max_length=2000),
+                            text: str = Query("", max_length=2000), title: str = Query("", max_length=300)):
+    """Dán link review truyện trên TikTok/YouTube để biết tên truyện (docs/TIM-TRUYEN-QUA-VIDEO.md mục 7).
+
+    Trang chỉ là khung; kết quả do /api/lookup trả về và lookup.js vẽ bằng textContent.
+    """
+    prefill = _shared_video_text(url, text, title)
+    headers = {"X-Robots-Tag": "noindex, nofollow"} if prefill else None
+    return templates.TemplateResponse(request=request, name="video_lookup.html",
+                                      context=library_context(
+        prefill=prefill, meta_description="Xem review truyện trên TikTok, YouTube mà chưa biết tên? "
+        "Dán link video để biết tên truyện và chỗ đọc tiếp."), headers=headers)
 
 
 @router.get("/the-loai", response_class=HTMLResponse)
