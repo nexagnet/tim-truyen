@@ -1,6 +1,6 @@
 # 📖 HƯỚNG DẪN DÀNH CHO ĐỘC GIẢ (User & Reader Guide)
 
-Chào mừng bạn đến với **Truyện Dịch Việt** — Nền tảng đọc và tải tiểu thuyết tiên hiệp, huyền huyễn, kiếm hiệp dịch AI chất lượng cao hoàn toàn miễn phí.
+Chào mừng bạn đến với **Tìm Truyện** — Nền tảng đọc và tải tiểu thuyết tiên hiệp, huyền huyễn, kiếm hiệp dịch AI chất lượng cao hoàn toàn miễn phí.
 
 ---
 

@@ -1,6 +1,6 @@
-# 🏛️ KIẾN TRÚC HỆ THỐNG "TRUYỆN DỊCH VIỆT" (System Architecture)
+# 🏛️ KIẾN TRÚC HỆ THỐNG "TÌM TRUYỆN" (System Architecture)
 
-Tài liệu này mô tả chi tiết kiến trúc tổng thể, thiết kế cơ sở dữ liệu, luồng xử lý dữ liệu và các module cốt lõi của nền tảng **Truyện Dịch Việt**.
+Tài liệu này mô tả chi tiết kiến trúc tổng thể, thiết kế cơ sở dữ liệu, luồng xử lý dữ liệu và các module cốt lõi của nền tảng **Tìm Truyện**.
 
 ---
 

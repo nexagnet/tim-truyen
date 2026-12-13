@@ -1,4 +1,4 @@
-# Triển khai Truyện Dịch Việt
+# Triển khai Tìm Truyện
 
 Mục tiêu: một Oracle VM, Docker Compose, web FastAPI + worker riêng, SQLite trên ổ đĩa bền vững, Caddy cấp HTTPS. Chưa có thao tác tạo VM, thay DNS hoặc deploy nào được thực hiện bởi các file cấu hình này. Xem [Oracle Always Free](ORACLE_ALWAYS_FREE.md) trước khi tạo tài nguyên.
 

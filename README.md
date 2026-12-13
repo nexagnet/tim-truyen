@@ -1,6 +1,6 @@
-# 📖 TRUYỆN DỊCH VIỆT (AI Novel Translation & Reading Platform)
+# 📖 TÌM TRUYỆN (AI Novel Translation & Reading Platform)
 
-> **Truyện Dịch Việt** là nền tảng đọc và tải tiểu thuyết Trung Quốc dịch tự động bằng AI (DeepSeek API) chất lượng cao. Hệ thống tích hợp tính năng tự động cào và đồng bộ chương mới ngầm 24/7 từ các nền tảng truyện Trung Quốc, quản lý dịch hàng loạt thông minh, trình đọc tối ưu typography tiếng Việt, tải truyện tùy chọn dải chương (EPUB/TXT) và cổng quản trị Admin chuyên sâu.
+> **Tìm Truyện** là nền tảng đọc và tải tiểu thuyết Trung Quốc dịch tự động bằng AI (DeepSeek API) chất lượng cao. Hệ thống tích hợp tính năng tự động cào và đồng bộ chương mới ngầm 24/7 từ các nền tảng truyện Trung Quốc, quản lý dịch hàng loạt thông minh, trình đọc tối ưu typography tiếng Việt, tải truyện tùy chọn dải chương (EPUB/TXT) và cổng quản trị Admin chuyên sâu.
 
 ---
 
