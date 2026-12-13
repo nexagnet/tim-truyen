@@ -50,6 +50,7 @@ docker compose logs -f worker
 | `app/translator/dispatcher.py` | Thực thi từng cửa sổ công việc dưới lease |
 | `app/translator/deepseek.py` | Client DeepSeek, chia chunk, kiểm chất lượng output |
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
+| `app/lookup/`, `app/routes/lookup.py` | Tìm truyện qua video review: bảng `lookup_*`, chuẩn hóa link YouTube/TikTok, API tra cứu cho độc giả, bộ nạp kết quả radar, cầu nối PC (`python -m app.lookup.bridge`); xem `docs/TIM-TRUYEN-QUA-VIDEO.md` |
 | `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
 | `app/delivery.py` | Nén gzip cho khách chưa đăng nhập, thời gian giữ `/static/*` (giảm băng thông 5 GB/tháng của Render) |

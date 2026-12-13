@@ -111,6 +111,17 @@ async def test_catalog_row_exposes_translation_state(sample_novel):
     assert proposals.catalog_row(sample_novel)["web_url"] == ""
 
 
+async def test_export_excerpts_reads_opening_chapters_of_public_novels(tmp_path, sample_novel, db):
+    from scripts import export_excerpts
+    out = tmp_path / "ex.jsonl"
+    assert await export_excerpts.export(out, chars=4) == 1
+    [line] = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert line == {"url": sample_novel.source_url, "text": "原文\n原"}
+    sample_novel.visibility = "info"
+    await db.commit()
+    assert await export_excerpts.export(out) == 0          # taken down: no text leaves the library
+
+
 async def test_export_catalog_and_import_scripts(tmp_path, sample_novel, db):
     from scripts import export_catalog, import_proposals
     out = tmp_path / "catalog.jsonl"

@@ -17,7 +17,8 @@ from app.translator.jobs import LEASE_SECONDS  # last heartbeat = expiry minus t
 PREFIX = "link_seen:"
 FRESH = timedelta(hours=24)    # green: called within a day
 STALE = timedelta(hours=72)    # yellow up to three days, red after that
-SYSTEMS = (("pc", "PC ở nhà (worker)"), ("radar", "Radar video viral"), ("nie", "Hệ thống tự viết truyện (NIE)"))
+SYSTEMS = (("pc", "PC ở nhà (worker)"), ("radar", "Radar video viral"), ("lookup_bridge", "Cầu nối tìm truyện (PC)"),
+           ("nie", "Hệ thống tự viết truyện (NIE)"))
 
 
 async def touch(db, name: str) -> None:

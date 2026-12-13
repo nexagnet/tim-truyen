@@ -241,6 +241,11 @@ async def backfill_work_keys() -> None:
             logger.info("Backfilled work_key for %d novels", len(rows))
 
 
+async def migrate_lookup(connection) -> None:
+    """Columns added to the find-by-video tables after their first release (app/lookup/models.py)."""
+    await add_missing_columns(connection, "lookup_requests", {"resolved_video_id": "VARCHAR(64)"})
+
+
 async def init_db():
     from app import models  # noqa: F401
     from app.lookup import models as lookup_models  # noqa: F401
@@ -257,6 +262,7 @@ async def init_db():
                 await migrate_comments(connection)
                 await migrate_accounts(connection)
                 await migrate_chapters(connection)
+                await migrate_lookup(connection)
                 await migrate_sqlite(connection)
                 await connection.commit()
             except BaseException:
@@ -268,6 +274,7 @@ async def init_db():
             await migrate_comments(connection)
             await migrate_accounts(connection)
             await migrate_chapters(connection)
+            await migrate_lookup(connection)
             await connection.run_sync(Base.metadata.create_all)
     await backfill_work_keys()
     await backfill_search_text()
