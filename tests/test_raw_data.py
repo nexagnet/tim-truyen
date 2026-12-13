@@ -429,3 +429,22 @@ def test_real_library_lines():
     *story, appended = data["story"]
     assert [line for line in story if clean_content(line).text != line] == []
     assert clean_content(appended).text == "我救了一只狐狸，惹了一身骚！惟愿诸君引以为戒！"
+
+
+def test_silence_dashes_and_scene_breaks_are_story_not_debris():
+    from app.crawler.cleaner import clean_content
+    text = "他沉默了。\n\n......\n\n...\n\n——\n\n*******\n\n他走了。"
+    result = clean_content(text)
+    assert result.text == "他沉默了。\n\n......\n\n...\n\n——\n\n*******\n\n他走了。"
+    assert not result.removed
+    debris = clean_content("正文。\n\n~~~\n\n&lt;/a&gt;\n\n下一句。")
+    assert debris.text == "正文。\n\n下一句。"
+
+
+def test_page_prompt_glued_to_the_last_sentence_marks_the_chapter_cut():
+    from app.crawler.cleaner import clean_content, has_continue_hint
+    cut = clean_content("第一段。\n\n他转身离去。本章未完，请点击下一页继续")
+    assert cut.truncated and cut.text.endswith("他转身离去。") and "本章未完" not in cut.text
+    middle = clean_content("第一段。他走了。本章未完，请点击下一页继续\n\n第二页的内容。")
+    assert not middle.truncated and "本章未完" not in middle.text and middle.text.endswith("第二页的内容。")
+    assert has_continue_hint("他走了。本章未完，请点击下一页继续") and not has_continue_hint("他走了。")
