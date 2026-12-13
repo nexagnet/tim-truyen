@@ -1,0 +1,172 @@
+name: Deploy production
+
+# Continuous deployment: every push to the default branch whose "Verify and build" run
+# passed (tests, 80% coverage, pip-audit, container smoke, GHCR publish when enabled) is
+# deployed here, one release at a time. Nothing deploys until the owner turns a target on
+# with a repository variable (ENABLE_RENDER_CD / ENABLE_ORACLE_CD); see docs/CI_CD.md.
+#
+# Manual path: Actions > Deploy production > Run workflow, with a commit of the default
+# branch (empty = its newest commit). Use it to redeploy, or to go back to an older commit
+# that passed CI. The commit must be on the default branch and have a green CI run.
+
+on:
+  workflow_run:
+    workflows: [Verify and build]
+    types: [completed]
+    branches: [master, main]
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full 40-character commit on the default branch (empty = newest)
+        required: false
+        type: string
+      force:
+        description: Deploy even when only docs, tests or workflows changed
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+# One production deploy at a time; a newer release waits for the running one instead of
+# cancelling it halfway (a half-finished deploy is worse than a late one).
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Pick the release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      deploy: ${{ steps.pick.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the commit is reviewed, green and still the newest
+        id: pick
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_SHA: ${{ inputs.release_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$DEFAULT_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]
+          git fetch --quiet origin "$DEFAULT_BRANCH"
+          tip="$(git rev-parse FETCH_HEAD)"
+          if [[ "$EVENT" == workflow_run ]]; then
+            sha="$RUN_SHA"
+          else
+            sha="${INPUT_SHA:-$tip}"
+          fi
+          sha="${sha,,}"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Release must be a full 40-character commit SHA."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$sha" "$tip"; then
+            echo "::error::$sha is not on $DEFAULT_BRANCH. Only reviewed commits of the default branch deploy."
+            exit 1
+          fi
+          if [[ "$EVENT" == workflow_run && "$sha" != "$tip" ]]; then
+            # A newer push exists; its own CI run deploys it. Deploying this one first is wasted work.
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped ${sha:0:12}: $DEFAULT_BRANCH already moved on to ${tip:0:12}." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            green="$(gh api "repos/$REPOSITORY/actions/workflows/ci-cd.yml/runs?head_sha=$sha&event=push&status=success&per_page=1" --jq '.total_count')"
+            if [[ "$green" == 0 ]]; then
+              echo "::error::No successful 'Verify and build' push run for $sha; it cannot be deployed."
+              exit 1
+            fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+          echo "Release: \`$sha\` ($EVENT)" >> "$GITHUB_STEP_SUMMARY"
+
+  render:
+    name: Render (tim-truyen.win)
+    needs: resolve
+    if: needs.resolve.outputs.deploy == 'true' && vars.ENABLE_RENDER_CD == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # Secrets live in this environment. Add required reviewers to it if a person should
+    # approve each production deploy; leave it without reviewers for fully automatic CD.
+    environment:
+      name: render-production
+      url: ${{ vars.PRODUCTION_URL || 'https://tim-truyen.win' }}
+    env:
+      SHA: ${{ needs.resolve.outputs.sha }}
+      SITE_URL: ${{ vars.PRODUCTION_URL || 'https://tim-truyen.win' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read the release that is serving now
+        id: live
+        run: python scripts/render_release.py live-release --site "$SITE_URL" | tee -a "$GITHUB_OUTPUT"
+      - name: Skip when nothing Render runs has changed
+        id: scope
+        shell: bash
+        env:
+          LIVE: ${{ steps.live.outputs.release }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          if [[ "$FORCE" != true && -n "$LIVE" ]] && live_sha="$(git rev-parse --verify --quiet "$LIVE^{commit}")"; then
+            git diff --name-only "$live_sha" "$SHA" | python scripts/render_release.py needs-deploy | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+      - name: Note a skipped deploy
+        if: steps.scope.outputs.needed != 'true'
+        run: echo "Chỉ đổi tài liệu, test hoặc workflow so với bản đang chạy; không deploy." >> "$GITHUB_STEP_SUMMARY"
+      - name: Back up Neon before the new release migrates it
+        if: steps.scope.outputs.needed == 'true' && vars.NEON_PREDEPLOY_BACKUP != 'off'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          KEEP: ${{ vars.NEON_BACKUP_KEEP || '3' }}
+        run: python scripts/neon_predeploy_branch.py --sha "$SHA" --keep "$KEEP"
+      - name: Deploy on Render and check the public site
+        if: steps.scope.outputs.needed == 'true'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          LIVE: ${{ steps.live.outputs.release }}
+          TIMEOUT: ${{ vars.RENDER_DEPLOY_TIMEOUT_MINUTES || '25' }}
+        run: |
+          python scripts/render_release.py deploy --sha "$SHA" --site "$SITE_URL" \
+            --previous-release "$LIVE" --timeout-minutes "$TIMEOUT"
+
+  oracle:
+    name: Oracle VM
+    needs: resolve
+    # The Oracle host pulls the image that the CI run published to GHCR, so publishing
+    # must be on too. Oracle is the documented self-hosted path; production runs on Render.
+    if: >-
+      needs.resolve.outputs.deploy == 'true' &&
+      vars.ENABLE_ORACLE_CD == 'true' && vars.ENABLE_GHCR_PUBLISH == 'true'
+    uses: ./.github/workflows/deploy-oracle.yml
+    with:
+      release_sha: ${{ needs.resolve.outputs.sha }}
+    secrets: inherit

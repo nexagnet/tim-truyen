@@ -1,5 +1,6 @@
 """Environment configuration shared by web and the single-host worker."""
 import os
+import re
 import secrets
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -19,6 +20,20 @@ def integer(name: str, default: int, minimum: int = 1, maximum: int = 1_000_000_
 
 
 APP_ENV = os.getenv("APP_ENV", "development")
+
+
+def release_sha() -> str:
+    """The commit this process runs: RELEASE_SHA baked into an image, or Render's RENDER_GIT_COMMIT.
+
+    /health/live reports it so the deploy workflow can tell when the new release is serving."""
+    for name in ("RELEASE_SHA", "RENDER_GIT_COMMIT"):
+        value = os.getenv(name, "").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{7,40}", value):
+            return value
+    return ""
+
+
+RELEASE_SHA = release_sha()
 APIKEY_DEEPSEEK = os.getenv("APIKEY_DEEPSEEK", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")

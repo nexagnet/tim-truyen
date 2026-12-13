@@ -121,7 +121,8 @@ async def test_web_analytics_snippet_only_with_a_valid_token(client, monkeypatch
 
 def test_ci_workflow_only_uses_contexts_github_allows():
     """`runner` is not available in job-level `env`; GitHub then rejects the whole file and runs no job."""
-    workflow = yaml.safe_load((Path(__file__).resolve().parent.parent / ".github/workflows/ci-cd.yml").read_text(encoding="utf-8"))
-    for name, job in workflow["jobs"].items():
-        for key, value in (job.get("env") or {}).items():
-            assert "runner." not in str(value), f"{name}.env.{key} uses the runner context"
+    for path in (Path(__file__).resolve().parent.parent / ".github/workflows").glob("*.yml"):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for name, job in workflow["jobs"].items():
+            for key, value in (job.get("env") or {}).items():
+                assert "runner." not in str(value), f"{path.name}: {name}.env.{key} uses the runner context"

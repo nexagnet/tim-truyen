@@ -1,7 +1,7 @@
 """Connection-string normalization: managed Postgres hands out libpq strings."""
 import pytest
 
-from app.config import normalize_database_url
+from app.config import normalize_database_url, release_sha
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -25,3 +25,17 @@ def test_normalize_database_url_keeps_asyncpg_keywords():
     assert normalize_database_url(
         "postgresql://u:p@host/db?target_session_attrs=read-write&channel_binding=disable"
     ) == "postgresql+asyncpg://u:p@host/db?target_session_attrs=read-write"
+
+
+def test_release_sha_prefers_baked_image_value_and_rejects_junk(monkeypatch):
+    monkeypatch.delenv("RELEASE_SHA", raising=False)
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    assert release_sha() == ""
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "ABCDEF1234567890ABCDEF1234567890ABCDEF12")
+    assert release_sha() == "abcdef1234567890abcdef1234567890abcdef12"
+    monkeypatch.setenv("RELEASE_SHA", "1111111111111111111111111111111111111111")
+    assert release_sha() == "1111111111111111111111111111111111111111"
+    # A value that is not a commit hash must never reach the public health answer.
+    monkeypatch.setenv("RELEASE_SHA", "<script>")
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "main")
+    assert release_sha() == ""
