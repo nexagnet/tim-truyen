@@ -15,7 +15,7 @@ from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelRights, RightsClaim, TakedownBatch
 from app import catalog, edge_purge
-from app import proposals, rights, translation_settings
+from app import links, proposals, rights, translation_settings
 from app.schemas import (RightsUpdate, VisibilityUpdate, RightsBulkStatus, TakedownRequest, TakedownConfirm,
                          RightsPolicyUpdate, RightsClaimResolve)
 from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, TranslationLimitsRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
@@ -84,6 +84,7 @@ async def _admin_shell(db: AsyncSession) -> dict:
     except ValueError:
         logger.warning("Stored auto-updater settings are invalid; showing the defaults.")
     return {
+        "links": await links.link_status(db),
         "pending_proposals": counts.get("proposed", 0),
         "proposal_counts": counts,
         "auto_translate_on_sync": auto_updater.auto_translate_on_sync,

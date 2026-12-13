@@ -1,0 +1,7 @@
+<section class="a-pills" aria-label="Tình trạng kết nối" data-links style="margin-bottom:12px">
+    {% for item in links %}
+    <span class="a-pill" title="{{ item.seen_at.strftime('%d/%m/%Y %H:%M') ~ ' UTC' if item.seen_at else 'Chưa từng gọi vào hệ thống này' }}" data-link="{{ item.name }}" data-level="{{ item.level }}">
+        <span class="a-dot {{ item.dot }}" aria-hidden="true"></span>{{ item.label }}: <b>{{ item.state }}</b>{% if item.age %} · {{ item.age }}{% endif %}
+    </span>
+    {% endfor %}
+</section>
