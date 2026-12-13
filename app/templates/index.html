@@ -106,6 +106,21 @@
     </form>
     {% endif %}
 
+    <section class="tt-card p-4 sm:p-5" aria-labelledby="videoLookupHeading">
+        <form action="/tim-qua-video" method="get" class="tt-lk-home" autocomplete="off">
+            <div class="tt-lk-home-text space-y-0.5">
+                <h2 id="videoLookupHeading" class="font-bold flex items-center gap-2"><i data-lucide="clapperboard" class="w-5 h-5 text-primary"></i> Xem review truyện mà chưa biết tên?</h2>
+                <p class="text-sm tt-muted">Dán link TikTok hoặc YouTube, mình tìm tên truyện và chỗ đọc tiếp.</p>
+            </div>
+            <label for="homeVideoInput" class="sr-only">Link video TikTok hoặc YouTube</label>
+            <div class="flex gap-2 w-full lg:w-auto lg:flex-1">
+                <input id="homeVideoInput" name="url" type="text" inputmode="url" maxlength="2000" required
+                       placeholder="Dán link video..." class="input input-bordered input-sm sm:input-md w-full min-w-0">
+                <button type="submit" class="btn btn-primary btn-sm sm:btn-md">Tìm</button>
+            </div>
+        </form>
+    </section>
+
     {% if genres is defined and genres %}
     <nav class="tt-genre-band" aria-label="Thể loại">
         <span class="tt-genre-band-label">Thể loại</span>

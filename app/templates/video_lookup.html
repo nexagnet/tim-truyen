@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Tìm truyện qua video review - Tìm Truyện{% endblock %}
+{% block extra_head %}<script src="/static/js/lookup.js" defer></script>{% endblock %}
+
+{% block content %}
+<div class="tt-lk space-y-6" data-lookup data-logged-in="{{ 'true' if is_user_authenticated else 'false' }}">
+    <header class="space-y-2 max-w-2xl">
+        <h1 class="tt-h1 flex items-center gap-2.5"><i data-lucide="clapperboard" class="w-7 h-7 text-primary"></i> Tìm truyện qua video</h1>
+        <p class="text-sm sm:text-base tt-muted">Xem review truyện trên TikTok hay YouTube mà chưa biết tên? Dán link video vào đây, mình tìm tên truyện và chỗ đọc tiếp.</p>
+    </header>
+
+    <form class="tt-lk-form tt-card p-3 sm:p-4 max-w-2xl" data-lookup-form autocomplete="off">
+        <label for="lookupInput" class="sr-only">Link video TikTok hoặc YouTube</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+            <input id="lookupInput" name="url" type="text" inputmode="url" maxlength="2000" required
+                   value="{{ prefill }}" placeholder="Dán link TikTok hoặc YouTube..."
+                   class="input input-bordered w-full text-base" data-lookup-input>
+            <button type="submit" class="btn btn-primary gap-2 sm:px-6" data-lookup-submit>
+                <i data-lucide="search" class="w-4 h-4"></i> Tìm truyện
+            </button>
+        </div>
+        <p class="text-xs tt-faint mt-2">Không cần đăng nhập. Ví dụ: https://www.tiktok.com/@kenh/video/73... hoặc https://youtube.com/shorts/...</p>
+    </form>
+
+    <section class="max-w-3xl space-y-4" data-lookup-result aria-live="polite" hidden></section>
+
+    <section class="tt-card p-4 sm:p-5 max-w-2xl space-y-3" data-lookup-help aria-labelledby="lookupHowHeading">
+        <h2 id="lookupHowHeading" class="font-bold">Lấy link video thế nào?</h2>
+        <ol class="tt-lk-steps text-sm tt-muted space-y-2">
+            <li><span class="tt-lk-step">1</span> Trên TikTok hoặc YouTube, bấm <b>Chia sẻ</b> dưới video.</li>
+            <li><span class="tt-lk-step">2</span> Chọn <b>Sao chép liên kết</b>, rồi dán vào ô ở trên.</li>
+            <li><span class="tt-lk-step">3</span> Mình trả tên truyện, tên gốc, tác giả và các trang đọc tiếp, trang đầy đủ chương lên trước.</li>
+        </ol>
+        <p class="text-xs tt-faint">Trên Android, nếu đã cài Tìm Truyện vào màn hình chính, bạn chọn Tìm Truyện ngay trong bảng Chia sẻ cũng được.</p>
+    </section>
+</div>
+{% endblock %}
