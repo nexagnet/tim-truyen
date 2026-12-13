@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% set robots_noindex = true %}
-{% block title %}{{ title }} - Truyện Dịch Việt{% endblock %}
+{% block title %}{{ title }} - Tìm Truyện{% endblock %}
 {% block content %}
-<div class="container mx-auto max-w-xl px-4 py-16 text-center space-y-4">
-    <h1 class="text-2xl font-black text-white font-heading">{{ title }}</h1>
-    <p class="text-slate-300">{{ message }}</p>
-    <a href="/" class="btn btn-primary btn-sm rounded-2xl">Về trang chủ</a>
+<div class="max-w-lg mx-auto py-12 text-center space-y-4">
+    <h1 class="tt-h1">{{ title }}</h1>
+    <p class="tt-muted">{{ message }}</p>
+    <a href="/" class="btn btn-primary">Về trang chủ</a>
 </div>
 {% endblock %}

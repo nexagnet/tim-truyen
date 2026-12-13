@@ -22,12 +22,12 @@ async def test_translated_chapter_shows_only_vietnamese(client, sample_novel):
     assert "Nội dung tiếng Việt" in page
     assert ">原文<" not in page and "原文</p>" not in page
     assert 'id="btnModeBilingual"' not in page and 'id="viewModeBilingual"' not in page
-    assert "bản dịch mượt mà" in page
+    assert "bản dịch dễ đọc" in page
 
 
 async def test_untranslated_chapter_donation_text_does_not_praise_a_translation(client, sample_novel):
     page = (await client.get(chapter_page(sample_novel, 2))).text
-    assert "bản dịch mượt mà" not in page
+    assert "bản dịch dễ đọc" not in page
 
 
 async def test_raw_download_is_refused_and_not_offered(client, sample_novel):

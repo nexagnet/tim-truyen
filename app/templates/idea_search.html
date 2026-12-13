@@ -1,43 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Tìm theo ý tưởng - Truyện Dịch Việt{% endblock %}
+{% block title %}Tìm theo nội dung - Tìm Truyện{% endblock %}
 
 {% block content %}
-<div class="container mx-auto max-w-7xl px-4 md:px-8 py-8 space-y-7">
+<div class="space-y-6">
     <header class="space-y-3">
-        <h1 class="text-3xl sm:text-4xl font-black tracking-tight font-heading text-white flex items-center gap-3">
-            <i data-lucide="sparkles" class="w-8 h-8 text-emerald-400"></i> Tìm Theo Ý Tưởng
-        </h1>
-        <p class="text-sm text-slate-400">Không nhớ tên truyện? Kể lại những gì bạn nhớ: nhân vật, bối cảnh, tình tiết.</p>
+        <h1 class="tt-h1 flex items-center gap-2.5"><i data-lucide="sparkles" class="w-7 h-7 text-primary"></i> Tìm theo nội dung</h1>
+        <p class="text-sm tt-muted">Quên tên truyện? Kể lại những gì bạn còn nhớ: nhân vật, bối cảnh, tình tiết.</p>
     </header>
 
     <form action="/tim-theo-y-tuong" method="get" class="space-y-3 max-w-2xl" role="search">
         <textarea name="q" rows="3" maxlength="300" autofocus required
                   placeholder="Ví dụ: main bị đuổi khỏi tông môn, sau đó nhặt được một con linh thú biết nói..."
-                  class="textarea textarea-bordered w-full bg-slate-900 border-slate-700 text-slate-100 rounded-2xl focus:border-emerald-500 focus:outline-none placeholder:text-slate-600">{{ term }}</textarea>
+                  class="textarea textarea-bordered w-full text-base">{{ term }}</textarea>
         <div class="flex items-center gap-3">
-            <button type="submit" class="btn bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-none rounded-2xl font-bold gap-2 px-6">
+            <button type="submit" class="btn btn-primary gap-2 px-6">
                 <i data-lucide="sparkles" class="w-4 h-4"></i> Tìm
             </button>
-            <a href="/tim-kiem" class="text-xs text-slate-400 hover:text-emerald-400">Tìm theo tên</a>
+            <a href="/tim-kiem" class="text-sm tt-link">Tìm theo tên</a>
         </div>
-        <p class="text-[11px] text-slate-600">Đoạn mô tả được gửi tới dịch vụ AI bên ngoài để so khớp. Đừng ghi thông tin cá nhân.</p>
+        <p class="text-xs tt-faint">Đoạn bạn kể sẽ được gửi cho một công cụ AI để tìm truyện giống nhất, nên đừng ghi thông tin cá nhân nhé.</p>
     </form>
 
     {% if problem %}
-    <div class="text-center py-12 text-slate-400 bg-slate-900/60 border border-slate-800 rounded-3xl text-sm">{{ problem }}</div>
+    <div class="tt-card tt-empty text-sm">{{ problem }}</div>
     {% elif term and outcome %}
         {% if outcome.uncertain %}
-        <p class="text-xs text-amber-400">AI chưa chắc chắn có truyện nào khớp. Dưới đây là những truyện gần giống nhất, có thể không đúng.</p>
+        <p class="tt-notice text-sm">Chưa chắc có truyện nào đúng ý bạn. Đây là mấy truyện gần giống nhất.</p>
         {% elif novels %}
-        <p class="text-xs text-slate-500 font-mono">Xếp theo mức khớp giảm dần. Kết quả do AI gợi ý, có thể sai.</p>
+        <p class="text-sm tt-muted">Truyện giống nhất ở trên cùng. Kết quả do AI gợi ý nên có thể sai.</p>
         {% endif %}
         {% if novels %}
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="grid gap-3 sm:gap-4 lg:grid-cols-2">
             {% for novel in novels %}{% include "_novel_card.html" %}{% endfor %}
         </div>
         {% else %}
-        <div class="text-center py-16 text-slate-500 bg-slate-900/60 border border-slate-800 rounded-3xl text-sm">
-            Chưa tìm thấy truyện nào khớp. Thử kể thêm chi tiết, hoặc <a href="/the-loai" class="text-emerald-400 hover:underline">duyệt theo thể loại</a>.
+        <div class="tt-card tt-empty text-sm">
+            Chưa tìm ra truyện nào. Bạn kể thêm chi tiết thử nhé, hoặc <a href="/the-loai" class="tt-link font-semibold">duyệt theo thể loại</a>.
         </div>
         {% endif %}
     {% endif %}

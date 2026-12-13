@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ title }} - Truyện Dịch Việt{% endblock %}
+{% block title %}{{ title }} - Tìm Truyện{% endblock %}
 {% block content %}
-<article class="container mx-auto max-w-3xl px-4 md:px-8 py-10 space-y-6">
-    <h1 class="text-3xl font-black tracking-tight font-heading text-white">{{ title }}</h1>
+<article class="max-w-2xl mx-auto space-y-6">
+    <h1 class="tt-h1">{{ title }}</h1>
     {% for heading, body in sections %}
     <section class="space-y-2">
-        <h2 class="text-lg font-bold text-slate-100">{{ heading }}</h2>
-        <p class="text-sm text-slate-300 leading-relaxed">{{ body }}</p>
+        <h2 class="tt-h2">{{ heading }}</h2>
+        <p class="tt-muted leading-relaxed">{{ body }}</p>
     </section>
     {% endfor %}
 </article>

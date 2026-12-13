@@ -27,7 +27,8 @@ async def build_digests(db, limit: int = 200) -> list[dict]:
             favorites = sanitize(json.loads(user.data_json or "{}"))["favorites"]
         except ValueError:
             continue
-        ids = [favorite["id"] for favorite in favorites]
+        # A favourite the reader removed stays in the blob as {"removed": true} so the removal syncs.
+        ids = [favorite["id"] for favorite in favorites if not favorite.get("removed")]
         if not ids:
             continue
         since = user.digest_sent_at or user.created_at

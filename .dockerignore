@@ -9,6 +9,7 @@
 !scripts/
 scripts/*
 !scripts/build-assets.cjs
+!scripts/build-lucide-lite.cjs
 !scripts/backup_sqlite.py
 !app/
 !app/**

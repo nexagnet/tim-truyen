@@ -221,8 +221,14 @@ async def index_view(request: Request, page: int = Query(1, ge=1, le=1000),
             "total_translated_all": int(totals[2] or 0),
             "auto_updater_stats": auto_updater.last_sync_stats,
             "auto_updater_enabled": auto_updater.is_enabled,
+            "genres": catalog.GENRES,
         }
     )
+
+
+def readable_chapter():
+    """Conditions for a chapter that has its Vietnamese text."""
+    return (Chapter.status == "completed", Chapter.content_vi.isnot(None))
 
 
 def moved(path: str, request: Request) -> RedirectResponse:
@@ -287,6 +293,11 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
         select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(50)
     )
     comments = comments_res.scalars().all()
+    # "Đọc từ đầu" opens the first chapter a reader can read in Vietnamese, not chapter 1 in Chinese.
+    first_translated = (await db.execute(
+        select(Chapter.chapter_index, Chapter.chapter_title_vi)
+        .where(Chapter.novel_id == novel_id, *readable_chapter())
+        .order_by(Chapter.chapter_index).limit(1))).first()
     await record_view(db, request, novel_id)
 
     return templates.TemplateResponse(
@@ -294,6 +305,7 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
         name="novel_detail.html",
         context={
             "novel": novel,
+            "first_translated": first_translated,
             "chapters": chapters,
             "comments": comments,
             "chapter_total": chapter_total,
@@ -329,13 +341,22 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
     if not chapter:
         raise HTTPException(status_code=404, detail="Không tìm thấy chương này.")
 
+    # With the Chinese text hidden, "next chapter" skips chapters that only have the source text:
+    # landing on an empty page was the most common dead end while reading.
+    readable = () if config.SHOW_RAW_TEXT else readable_chapter()
+    neighbour = load_only(Chapter.id, Chapter.novel_id, Chapter.chapter_index, Chapter.chapter_title_vi,
+                          Chapter.chapter_title_raw, Chapter.status)
     prev_res = await db.execute(
-        select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index < chapter_index).order_by(Chapter.chapter_index.desc()).limit(1)
+        select(Chapter).options(neighbour)
+        .where(Chapter.novel_id == novel_id, Chapter.chapter_index < chapter_index, *readable)
+        .order_by(Chapter.chapter_index.desc()).limit(1)
     )
     prev_chapter = prev_res.scalar_one_or_none()
 
     next_res = await db.execute(
-        select(Chapter).where(Chapter.novel_id == novel_id, Chapter.chapter_index > chapter_index).order_by(Chapter.chapter_index).limit(1)
+        select(Chapter).options(neighbour)
+        .where(Chapter.novel_id == novel_id, Chapter.chapter_index > chapter_index, *readable)
+        .order_by(Chapter.chapter_index).limit(1)
     )
     next_chapter = next_res.scalar_one_or_none()
 
@@ -405,7 +426,7 @@ async def toggle_favorite_endpoint(novel_id: int, request: Request, db: AsyncSes
     return {
         "status": "success",
         "favorite_count": novel.favorite_count,
-        "message": f"Đã thêm '{novel.title_vi or novel.title}' vào Tủ Truyện Yêu Thích!"
+        "message": f"Đã thêm '{novel.title_vi or novel.title}' vào tủ truyện"
     }
 
 
@@ -423,7 +444,7 @@ async def request_translation_endpoint(novel_id: int, request: Request, db: Asyn
     return {
         "status": "success",
         "request_count": novel.request_count,
-        "message": f"Đã ghi nhận yêu cầu dịch (+1). Nhóm Truyện Dịch Việt sẽ ưu tiên dịch tiếp tác phẩm này!"
+        "message": "Đã ghi nhận, cảm ơn bạn. Truyện nhiều người xin sẽ được dịch trước."
     }
 
 
@@ -488,7 +509,7 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
             raise HTTPException(404, "Không tìm thấy chương.")
     content = comment_guard.clean_text(payload.content)
     if not content:
-        raise HTTPException(status_code=400, detail="Nội dung bình luận không được để trống.")
+        raise HTTPException(status_code=400, detail="Bạn chưa viết gì trong bình luận.")
     actor = request.state.actor_key
 
     if payload.website.strip():
@@ -497,7 +518,7 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
                 "content": content, "likes": 0, "created_at": "Vừa xong", "chapter_index": payload.chapter_index}
     for index, (limit, seconds) in enumerate(COMMENT_LIMITS):
         if not request.app.state.rate_limiter.allow(f"comment{index}:{actor}", limit, seconds):
-            raise HTTPException(429, "Bạn bình luận quá nhanh. Vui lòng chờ một lát rồi thử lại.",
+            raise HTTPException(429, "Bạn bình luận hơi nhanh, đợi chút rồi gửi tiếp nhé.",
                                 headers={"Retry-After": str(seconds)})
     if not await turnstile.verify(payload.turnstile_token, request.state.actor_ip):
         raise HTTPException(400, "Không xác minh được bạn là người thật. Vui lòng tải lại trang và thử lại.")
@@ -509,7 +530,7 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: 
     if reader is not None:
         name, avatar = reader.display_name or reader.username, reader.avatar or payload.user_avatar
     else:
-        name = comment_guard.clean_name(payload.user_name) or "Đạo Hữu Vô Danh"
+        name = comment_guard.clean_name(payload.user_name) or "Bạn đọc"
         avatar = payload.user_avatar or "🧙‍♂️"
         if comment_guard.is_reserved_name(name, config.ADMIN_USERNAME):
             raise HTTPException(400, "Tên này dành riêng cho ban quản trị. Vui lòng chọn tên khác.")
@@ -563,7 +584,7 @@ async def report_comment_endpoint(comment_id: int, payload: CommentReportRequest
     """A reader flags a comment for the admin. One report per visitor per comment; nothing is hidden automatically."""
     comment = await db.get(Comment, comment_id)
     if comment is None or comment.hidden:
-        raise HTTPException(404, "Bình luận không tồn tại.")
+        raise HTTPException(404, "Bình luận này không còn nữa.")
     if not request.app.state.rate_limiter.allow(f"report:{request.state.actor_key}", 10, 3600):
         raise HTTPException(429, "Bạn báo cáo quá nhiều. Vui lòng thử lại sau.")
     inserted = await db.execute(dialect_insert(CommentReport).values(
@@ -578,7 +599,7 @@ async def like_comment_endpoint(comment_id: int, request: Request, db: AsyncSess
     res = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = res.scalar_one_or_none()
     if not comment or comment.hidden:
-        raise HTTPException(status_code=404, detail="Bình luận không tồn tại.")
+        raise HTTPException(status_code=404, detail="Bình luận này không còn nữa.")
 
     await count_interaction(db, request, Comment, comment_id, "likes", daily=False)
     await db.refresh(comment)
@@ -624,13 +645,13 @@ async def download_novel_endpoint(
 ):
     actual_format = export_format or format
     if actual_format not in {"txt", "epub"}:
-        raise HTTPException(422, "Định dạng không hợp lệ.")
+        raise HTTPException(422, "Định dạng file không đúng.")
     if start and end and end < start:
-        raise HTTPException(422, "Dải chương không hợp lệ.")
+        raise HTTPException(422, "Khoảng chương bạn chọn chưa đúng.")
     if lang == "raw" and not config.SHOW_RAW_TEXT:
         raise HTTPException(422, "Chỉ có thể tải bản dịch tiếng Việt.")
     if not request.app.state.rate_limiter.allow(f"download:{request.state.actor_key}", 5, 60):
-        raise HTTPException(429, "Vui lòng chờ trước khi tải thêm.")
+        raise HTTPException(429, "Bạn vừa tải xong, đợi chút rồi tải tiếp nhé.")
     novel = await db.get(Novel, novel_id)
     if novel is None:
         raise HTTPException(404, "Không tìm thấy truyện.")
@@ -643,17 +664,17 @@ async def download_novel_endpoint(
         query = query.where(Chapter.chapter_index <= end)
     chapters = list((await db.scalars(query.order_by(Chapter.chapter_index).limit(config.MAX_EXPORT_CHAPTERS + 1))).all())
     if not chapters:
-        raise HTTPException(404, "Không có chương trong dải đã chọn.")
+        raise HTTPException(404, "Không có chương nào trong khoảng bạn chọn.")
     if len(chapters) > config.MAX_EXPORT_CHAPTERS:
-        raise HTTPException(422, f"Mỗi lần tải tối đa {config.MAX_EXPORT_CHAPTERS} chương.")
+        raise HTTPException(422, f"Mỗi lần tải được tối đa {config.MAX_EXPORT_CHAPTERS} chương.")
     if sum(len(c.content_raw or "") + len(c.content_vi or "") for c in chapters) > 15_000_000:
-        raise HTTPException(422, "Dải chương quá lớn, vui lòng chia nhỏ.")
+        raise HTTPException(422, "Khoảng chương dài quá, bạn chia làm vài lần tải nhé.")
     exporter = export_to_txt if actual_format == "txt" else export_to_epub
     try:
         async with export_slots:
             filepath = await asyncio.to_thread(exporter, novel, chapters, start or chapters[0].chapter_index, end or chapters[-1].chapter_index, lang)
     except ValueError:
-        raise HTTPException(409, "Một số chương chưa có nội dung theo ngôn ngữ đã chọn. Chọn dải nhỏ hơn hoặc chờ đồng bộ/dịch.")
+        raise HTTPException(409, "Trong khoảng bạn chọn có chương chưa dịch. Bạn chọn khoảng khác, hoặc tải bản tiếng Trung.")
     return FileResponse(filepath, filename=filepath.name, media_type="text/plain; charset=utf-8" if actual_format == "txt" else "application/epub+zip")
 
 
@@ -719,17 +740,31 @@ async def default_cover(novel_id: int, db: AsyncSession = Depends(get_db)):
 # --- Progressive web app ------------------------------------------------------
 
 @router.get("/manifest.webmanifest", include_in_schema=False)
+@router.get("/site.webmanifest", include_in_schema=False)
 async def web_manifest():
     return JSONResponse({
-        "name": "Truyện Dịch Việt", "short_name": "Truyện Việt", "lang": "vi", "dir": "ltr",
-        "description": "Đọc tiểu thuyết Trung Quốc dịch sang tiếng Việt.",
+        "name": "Tìm Truyện", "short_name": "Tìm Truyện", "lang": "vi", "dir": "ltr",
+        "description": "Tìm truyện hay và đọc bản tiếng Việt, trên web hay ngay trên điện thoại.",
         "start_url": "/?source=pwa", "scope": "/", "display": "standalone",
-        "background_color": "#020617", "theme_color": "#022c22",
+        "background_color": "#0b1120", "theme_color": "#0b1120",
         "icons": [
-            {"src": "/static/images/icon-192.png", "sizes": "192x192", "type": "image/png"},
-            {"src": "/static/images/icon-512.png", "sizes": "512x512", "type": "image/png"},
-            {"src": "/static/images/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+            {"src": "/static/brand/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/brand/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     }, media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# Browsers and chat apps ask for these at the site root whatever the page says.
+BRAND_FILES = {"/favicon.ico": ("favicon.ico", "image/x-icon"),
+               "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png")}
+
+
+@router.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route("/apple-touch-icon.png", methods=["GET", "HEAD"], include_in_schema=False)
+async def brand_icon(request: Request):
+    name, media_type = BRAND_FILES[request.url.path]
+    return FileResponse(config.BASE_DIR / "app" / "static" / "brand" / name, media_type=media_type,
+                        headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/sw.js", include_in_schema=False)
@@ -781,7 +816,8 @@ async def rankings_view(request: Request, board: str = Query("viet"), sort: str 
         rows = await db.execute(select(views.c.novel_id, views.c.total).where(views.c.novel_id.in_([n.id for n in novels])))
         window_totals = {row.novel_id: int(row.total) for row in rows}
     # The source counters are a snapshot; show the reader how old they are.
-    captured = await db.scalar(select(func.max(Novel.source_stats_at)).where(rights.listed())) if board == "trung" else None
+    # The board only shows when some novel carries numbers from its source site.
+    captured = await db.scalar(select(func.max(Novel.source_stats_at)).where(rights.listed()))
     return templates.TemplateResponse(request=request, name="rankings.html", context=library_context(
         novels=novels, total=total, page=page, page_size=PAGE_SIZE,
         board=board, sort=chosen, sort_label=label, captured_at=captured, window_totals=window_totals,

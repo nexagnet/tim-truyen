@@ -7,15 +7,31 @@
 {% set page_url = page_url | default('', true) %}
 {% set pages = ((total + page_size - 1) // page_size) if page_size else 1 %}
 {% if pages > 1 and page_url %}
-<nav class="flex items-center justify-center gap-2 pt-8" aria-label="Phân trang">
+<nav class="flex items-center justify-center gap-1.5 pt-8" aria-label="Phân trang">
     {% if page > 1 %}
-    <a href="{{ page_url.replace('__PAGE__', (page - 1)|string) }}" class="btn btn-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 rounded-xl gap-1 font-semibold">
+    <a href="{{ page_url.replace('__PAGE__', (page - 1)|string) }}" class="btn btn-sm btn-ghost gap-1" rel="prev">
         <i data-lucide="chevron-left" class="w-4 h-4"></i> Trước
     </a>
     {% endif %}
-    <span class="text-xs text-slate-400 font-mono px-3">Trang {{ page }} / {{ pages }}</span>
+    {% set first = [1, page - 2] | max %}
+    {% set last = [pages, page + 2] | min %}
+    {% if first > 1 %}
+    <a href="{{ page_url.replace('__PAGE__', '1') }}" class="btn btn-sm btn-ghost hidden sm:inline-flex">1</a>
+    {% if first > 2 %}<span class="tt-faint px-1 hidden sm:inline">…</span>{% endif %}
+    {% endif %}
+    {% for number in range(first, last + 1) %}
+    {% if number == page %}
+    <span class="btn btn-sm btn-primary pointer-events-none" aria-current="page">{{ number }}</span>
+    {% else %}
+    <a href="{{ page_url.replace('__PAGE__', number|string) }}" class="btn btn-sm btn-ghost {{ '' if (number - page)|abs <= 1 else 'hidden sm:inline-flex' }}">{{ number }}</a>
+    {% endif %}
+    {% endfor %}
+    {% if last < pages %}
+    {% if last < pages - 1 %}<span class="tt-faint px-1 hidden sm:inline">…</span>{% endif %}
+    <a href="{{ page_url.replace('__PAGE__', pages|string) }}" class="btn btn-sm btn-ghost hidden sm:inline-flex">{{ pages }}</a>
+    {% endif %}
     {% if page < pages %}
-    <a href="{{ page_url.replace('__PAGE__', (page + 1)|string) }}" class="btn btn-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 rounded-xl gap-1 font-semibold">
+    <a href="{{ page_url.replace('__PAGE__', (page + 1)|string) }}" class="btn btn-sm btn-ghost gap-1" rel="next">
         Sau <i data-lucide="chevron-right" class="w-4 h-4"></i>
     </a>
     {% endif %}
