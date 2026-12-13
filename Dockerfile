@@ -2,7 +2,7 @@ FROM node:22-alpine AS assets
 WORKDIR /build
 COPY package.json package-lock.json tailwind.config.cjs ./
 RUN npm ci --ignore-scripts
-COPY scripts/build-assets.cjs ./scripts/build-assets.cjs
+COPY scripts/build-assets.cjs scripts/build-lucide-lite.cjs ./scripts/
 COPY app/templates ./app/templates
 COPY app/static ./app/static
 RUN npm run build

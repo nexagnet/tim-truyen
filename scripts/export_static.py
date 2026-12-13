@@ -23,7 +23,8 @@ from sqlalchemy import select
 
 MARKER = ".static-export"
 DEFAULT_MAX_FILES = 19_000
-FIXED_PAGES = ["/", "/the-loai", "/bang-xep-hang", "/robots.txt", "/sitemap.xml", "/sitemap/novels.xml"]
+FIXED_PAGES = ["/", "/the-loai", "/bang-xep-hang", "/robots.txt", "/sitemap.xml", "/sitemap/novels.xml",
+               "/favicon.ico", "/apple-touch-icon.png", "/site.webmanifest", "/manifest.webmanifest"]
 
 
 @dataclass

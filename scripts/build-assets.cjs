@@ -17,3 +17,5 @@ try {
     // If the file is locked or already present, ignore the error; rebuild later if needed.
     console.warn('Warning: could not copy lucide.min.js', e.message);
 }
+// Public pages load a small subset of Lucide; the admin keeps the full lucide.min.js.
+require('./build-lucide-lite.cjs');

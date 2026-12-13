@@ -73,6 +73,15 @@ async def test_unknown_novels_are_404_not_redirects(client):
 
 
 @pytest.mark.asyncio
+async def test_readers_get_a_friendly_404_page_and_api_keeps_json(client):
+    page = await client.get("/khong-co-trang-nay", headers={"accept": "text/html"})
+    assert page.status_code == 404
+    assert "text/html" in page.headers["content-type"] and "Không tìm thấy trang này" in page.text
+    api = await client.get("/api/khong-co", headers={"accept": "text/html"})
+    assert api.status_code == 404 and api.headers["content-type"].startswith("application/json")
+
+
+@pytest.mark.asyncio
 async def test_chapter_page_lives_at_the_slug_url(client, sample_novel):
     response = await client.get(f"/truyen/truyen-thu-{sample_novel.id}/chuong-1")
     assert response.status_code == 200 and "Nội dung tiếng Việt" in response.text

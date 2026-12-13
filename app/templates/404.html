@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Không tìm thấy trang - Tìm Truyện{% endblock %}
+{% set robots_noindex = true %}
+
+{% block content %}
+<div class="max-w-xl mx-auto py-10 sm:py-16 text-center space-y-5">
+    <img src="/static/brand/logo-mark.svg" alt="" width="64" height="64" class="w-16 h-16 mx-auto opacity-90">
+    <h1 class="tt-h1">Không tìm thấy trang này</h1>
+    <p class="tt-muted">Truyện hoặc chương bạn mở có thể đã đổi địa chỉ hay không còn nữa. Bạn thử tìm lại theo tên nhé.</p>
+    <form action="/tim-kiem" method="get" role="search" class="flex gap-2 max-w-md mx-auto text-left" autocomplete="off">
+        <div class="tt-search flex-1">
+            <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
+            <input type="search" name="q" id="notFoundSearch" data-suggest="notFoundResults" placeholder="Tên truyện, tác giả..." aria-label="Tìm truyện">
+            <div id="notFoundResults" class="tt-suggest" hidden></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Tìm</button>
+    </form>
+    <div class="flex flex-wrap justify-center gap-2">
+        <a href="/" class="tt-chip"><i data-lucide="house" class="w-3.5 h-3.5"></i> Trang chủ</a>
+        <a href="/bang-xep-hang" class="tt-chip"><i data-lucide="trophy" class="w-3.5 h-3.5"></i> Xếp hạng</a>
+        <a href="/the-loai" class="tt-chip"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Thể loại</a>
+        <a href="/tu-truyen" class="tt-chip"><i data-lucide="library" class="w-3.5 h-3.5"></i> Tủ truyện</a>
+    </div>
+</div>
+{% endblock %}

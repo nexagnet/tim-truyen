@@ -33,11 +33,14 @@ def test_untrusted_titles_are_data_not_inline_javascript():
 
 
 def test_public_routes_and_reader_do_not_dispatch_paid_jobs():
+    # The vote and download buttons on the home and novel pages share one handler in site.js.
+    shared = (TEMPLATES.parent / "static" / "js" / "site.js").read_text(encoding="utf-8")
+    assert "/request-translation" in shared and "/download?" in shared
+    assert "/api/export/" not in shared
     for filename in ("index.html", "novel_detail.html"):
         source = (TEMPLATES / filename).read_text(encoding="utf-8")
-        assert "/request-translation" in source
+        assert 'data-novel-action="vote"' in source and 'data-novel-action="download"' in source
         assert "/api/export/" not in source
-        assert "/download?" in source
     reader = (TEMPLATES / "reader.html").read_text(encoding="utf-8")
     assert "/request-translation" in reader
     assert "}/translate'" not in reader

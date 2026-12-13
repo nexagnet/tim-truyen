@@ -13,15 +13,15 @@ from app.textfold import fold_text
 
 # (slug, source booksort code, source label, Vietnamese label)
 GENRES = (
-    ("huyen-huyen", "1", "玄幻魔法", "Huyền huyễn ma pháp"),
-    ("vo-hiep", "2", "武侠修真", "Võ hiệp tu chân"),
-    ("do-thi", "3", "都市言情", "Đô thị ngôn tình"),
-    ("lich-su", "4", "历史军事", "Lịch sử quân sự"),
-    ("vong-du", "5", "网游竞技", "Võng du cạnh kỹ"),
+    ("huyen-huyen", "1", "玄幻魔法", "Huyền huyễn"),
+    ("vo-hiep", "2", "武侠修真", "Tiên hiệp, võ hiệp"),
+    ("do-thi", "3", "都市言情", "Đô thị, ngôn tình"),
+    ("lich-su", "4", "历史军事", "Lịch sử, quân sự"),
+    ("vong-du", "5", "网游竞技", "Võng du, game"),
     ("khoa-huyen", "6", "科幻小说", "Khoa huyễn"),
-    ("kinh-di", "7", "恐怖灵异", "Kinh dị linh dị"),
-    ("dong-nhan", "8", "同人漫画", "Đồng nhân mạn họa"),
-    ("khac", "9", "其他类型", "Thể loại khác"),
+    ("kinh-di", "7", "恐怖灵异", "Kinh dị, linh dị"),
+    ("dong-nhan", "8", "同人漫画", "Đồng nhân"),
+    ("khac", "9", "其他类型", "Khác"),
 )
 
 BY_SLUG = {slug: {"slug": slug, "code": code, "source_label": source, "name": name}
@@ -47,9 +47,9 @@ def slug_for_code(code):
 # a chart the reader cannot explain is a chart they cannot trust.
 VI_ORDERINGS = {
     "doc-nhieu": ("Đọc nhiều nhất", Novel.view_count),
-    "yeu-thich": ("Được yêu thích", Novel.favorite_count),
-    "yeu-cau": ("Được yêu cầu dịch", Novel.request_count),
-    "da-dich": ("Dịch được nhiều nhất", Novel.translated_chapters),
+    "yeu-thich": ("Được lưu nhiều nhất", Novel.favorite_count),
+    "yeu-cau": ("Được xin dịch nhiều nhất", Novel.request_count),
+    "da-dich": ("Dịch được nhiều chương nhất", Novel.translated_chapters),
     # Computed from other tables, so there is no single column: see ranked_query.
     "7-ngay": ("Đọc nhiều 7 ngày qua", None),
     "30-ngay": ("Đọc nhiều 30 ngày qua", None),
@@ -68,9 +68,9 @@ WINDOWS = {"7-ngay": 7, "30-ngay": 30}
 PRIOR_STARS, PRIOR_WEIGHT = 3.5, 5
 
 CN_ORDERINGS = {
-    "de-cu": ("Tổng đề cử tại nguồn", Novel.source_recommends),
-    "thang": ("Đề cử trong tháng", Novel.source_monthly_recommends),
-    "cat-giu": ("Lượt cất giữ tại nguồn", Novel.source_favorites),
+    "de-cu": ("Nhiều đề cử nhất", Novel.source_recommends),
+    "thang": ("Đề cử nhiều trong tháng", Novel.source_monthly_recommends),
+    "cat-giu": ("Nhiều người lưu nhất", Novel.source_favorites),
     "do-dai": ("Truyện dài nhất", Novel.source_word_count),
 }
 
