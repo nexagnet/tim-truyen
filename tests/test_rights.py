@@ -454,3 +454,20 @@ async def test_static_export_plan_skips_removed_works(db):
     assert any(p.endswith(f"-{info.id}") for p in paths)
     assert not any(f"-{info.id}/chuong" in p for p in paths)
     assert not any(p.endswith(f"-{hidden.id}") or f"-{hidden.id}/" in p for p in paths)
+
+
+# --- paths added with the Chinese data fix (PR #11) ----------------------------------------------
+
+async def test_default_cover_does_not_name_a_hidden_work(db):
+    hidden = await add(db, "封面隐", visibility="hidden")
+    info = await add(db, "封面信", visibility="info")
+    async with anonymous() as visitor:
+        assert (await visitor.get(f"/covers/default/{hidden.id}.svg")).status_code == 404
+        assert (await visitor.get(f"/covers/default/{info.id}.svg")).status_code == 200
+
+
+def test_scheduled_sync_and_cover_fix_skip_taken_down_works():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "scripts"
+    for name in ("scheduled_sync.py", "fix_covers.py"):
+        assert 'Novel.visibility == "public"' in (root / name).read_text(encoding="utf-8"), name

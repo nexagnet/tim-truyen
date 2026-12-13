@@ -252,7 +252,9 @@
                         </span>
                     </div>
                     <div>
-                        {% if chap.status == 'completed' %}
+                        {% if chap.kind and chap.kind != 'story' and chap.status != 'completed' %}
+                        <span class="badge badge-xs bg-sky-500/20 text-sky-300 border border-sky-500/30">{{ 'Ảnh' if chap.kind == 'image' else 'Lời tác giả' }}</span>
+                        {% elif chap.status == 'completed' %}
                         <span class="badge badge-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-mono">Dịch</span>
                         {% elif chap.status == 'translating' %}
                         <span class="badge badge-xs bg-amber-500/20 text-amber-400 border border-amber-500/30">Đang dịch</span>

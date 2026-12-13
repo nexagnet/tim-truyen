@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
-from .base import BaseCrawler
+from .base import BaseCrawler, fetch_paged_chapter, find_next_page
 from .security import MAX_CATALOG_CHAPTERS, canonical_url, same_source_url
 
 
@@ -62,7 +62,12 @@ class BiqugeCrawler(BaseCrawler):
         return chapters
 
     async def get_chapter_content(self, chapter_url: str) -> dict[str, str]:
-        soup = BeautifulSoup(await self.fetch_html(canonical_url(chapter_url)), "html.parser")
+        return await fetch_paged_chapter(self, canonical_url(chapter_url), self.parse_chapter_page)
+
+    @staticmethod
+    def parse_chapter_page(html: str, page_url: str) -> tuple[str, str, str | None]:
+        soup = BeautifulSoup(html, "html.parser")
+        next_page = find_next_page(soup, page_url)
         heading = soup.find("h1")
         body = soup.select_one("#content, #chaptercontent, .content")
         if body is None:
@@ -72,4 +77,4 @@ class BiqugeCrawler(BaseCrawler):
         content = "\n\n".join(line.strip() for line in body.get_text("\n").splitlines() if line.strip())
         if not content:
             raise ValueError("Không tìm thấy nội dung chương (content).")
-        return {"title": heading.get_text(" ", strip=True) if heading else "", "content": content}
+        return (heading.get_text(" ", strip=True) if heading else ""), content, next_page

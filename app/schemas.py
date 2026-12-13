@@ -78,6 +78,12 @@ class ProposalReviewRequest(InputModel):
     note: str | None = Field(default=None, max_length=255)
 
 
+class ChapterKindRequest(InputModel):
+    kind: Literal["story", "notice", "image"]
+    # False hands the chapter back to the automatic classifier on the next sync or cleanup.
+    manual: bool = True
+
+
 # --- Copyright management (app/rights.py) ---
 
 RightsStatus = Literal["unknown", "no_rights", "requested", "disputed", "expired", "permission", "licensed",

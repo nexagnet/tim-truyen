@@ -198,6 +198,18 @@ async def migrate_accounts(connection) -> None:
             await connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)"))
 
 
+async def migrate_chapters(connection) -> None:
+    """Chapter kind (story/notice/image) and the re-fetch flag for cut-off chapters.
+
+    Constant defaults make these metadata-only on Postgres 11+, so the 400k-row
+    chapters table is not rewritten.
+    """
+    await add_missing_columns(connection, "chapters", {
+        "kind": "VARCHAR(16) NOT NULL DEFAULT 'story'",
+        "kind_manual": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "needs_refetch": "BOOLEAN NOT NULL DEFAULT FALSE"})
+
+
 async def backfill_search_text() -> None:
     """Give novels saved before search_text existed their accent-free search column."""
     from sqlalchemy import select, update
@@ -243,6 +255,7 @@ async def init_db():
                 await migrate_novels(connection)
                 await migrate_comments(connection)
                 await migrate_accounts(connection)
+                await migrate_chapters(connection)
                 await migrate_sqlite(connection)
                 await connection.commit()
             except BaseException:
@@ -253,6 +266,7 @@ async def init_db():
             await migrate_novels(connection)
             await migrate_comments(connection)
             await migrate_accounts(connection)
+            await migrate_chapters(connection)
             await connection.run_sync(Base.metadata.create_all)
     await backfill_work_keys()
     await backfill_search_text()
