@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app import auth as auth_module
-from app import config
+from app import config, rights
 from app.body_limit import BodyLimitMiddleware
 from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
                       get_user_session, keyed_hash)
@@ -120,6 +120,9 @@ async def security_boundary(request: Request, call_next):
         if not request.state.admin_session and path != "/admin/login":
             if not app.state.rate_limiter.allow(f"write:{request.state.actor_key}", 20, 60):
                 return JSONResponse({"detail": "Vui lòng chờ trước khi gửi thêm."}, status_code=429)
+    if request.method == "GET" and not path.startswith(("/static/", "/health")) and rights.expiry_gate.due():
+        # Licence end dates are applied on the back of real traffic (no timer waking the database).
+        await rights.expiry_gate.run(AsyncSessionLocal)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"

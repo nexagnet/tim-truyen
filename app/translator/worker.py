@@ -34,13 +34,20 @@ class TranslationManager:
             raise ValueError("ID chương không hợp lệ.")
         async with AsyncSessionLocal() as db:
             await write_lock(db)
-            if await db.get(Novel, novel_id) is None:
+            novel = await db.get(Novel, novel_id)
+            if novel is None:
                 raise ValueError("Không tìm thấy truyện.")
+            if (novel.visibility or "public") != "public":
+                # Taken down for copyright (app/rights.py): never spend money translating it.
+                raise ValueError("Truyện đã bị gỡ hoặc chỉ hiện thông tin vì bản quyền; không dịch.")
             active = await db.scalar(select(TranslationTask.job_id).where(
                 TranslationTask.novel_id == novel_id, TranslationTask.active_key.is_not(None)).limit(1))
             if active is not None:
                 return {"status": "already_running", "job_id": active, "message": "Truyện đã có trong hàng đợi."}
-            query = select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index >= start_chapter)
+            # Author's notes, illustration pages and chapters cut short at the
+            # source are never sent to the paid translator.
+            query = select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index >= start_chapter,
+                                             Chapter.kind == "story", Chapter.needs_refetch.is_(False))
             if end_chapter is not None:
                 query = query.where(Chapter.chapter_index <= end_chapter)
             if chapter_ids is not None:

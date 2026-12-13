@@ -50,6 +50,7 @@ docker compose logs -f worker
 | `app/translator/dispatcher.py` | Thực thi từng cửa sổ công việc dưới lease |
 | `app/translator/deepseek.py` | Client DeepSeek, chia chunk, kiểm chất lượng output |
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
+| `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
 | `.github/workflows/deploy.yml` | CD: sau khi CI của push master xanh, sao lưu Neon rồi deploy Render đúng commit, kiểm tra và tự rollback |
 | `scripts/render_release.py` | Gọi Render deploy hook, chờ `/health/live` báo commit, kiểm tra công khai, rollback |
@@ -66,6 +67,8 @@ Vi phạm những điều này sẽ gây hỏng thật, không phải chuyện p
 **Crawler fail-closed.** Mọi URL nguồn phải đi qua `canonical_url()`. Chỉ HTTPS, chỉ host trong `CRAWLER_ALLOWED_HOSTS`, chặn IP literal và dải private, tự kiểm từng redirect. Không nới lỏng để "chữa" một nguồn không hỗ trợ.
 
 **Dữ liệu truyện là dữ liệu không tin cậy.** Tiêu đề và nội dung đến từ trang bị cào. Trong JavaScript luôn dùng `textContent` / `replaceChildren` / `ui.safeImageURL`, **không bao giờ** `innerHTML`. Trong Jinja thì auto-escape đã lo, nhưng đừng nhúng dữ liệu vào chuỗi JavaScript.
+
+**Truyện đã gỡ vì bản quyền không được lộ ra.** Danh sách độc giả thấy lọc `rights.listed()`; mọi chỗ phục vụ nội dung chương lọc `rights.readable()` hoặc `gone_unless(..., need_text=True)`. Không dịch, không cào truyện có `visibility` khác `public`.
 
 **Migration phải portable.** `migrate_novels()` chạy trên cả SQLite lẫn Postgres. Dùng `TIMESTAMP`, **không** dùng `DATETIME` (chỉ SQLite hiểu). Chỉ thêm cột, không xoá.
 

@@ -1,0 +1,5 @@
+# SQLAlchemy's async layer runs database work in greenlets. Without greenlet support, coverage
+# stops tracing a coroutine after its first database await and reports executed code as missed
+# (measured: app/rights.py 60% without, 94% with; the whole suite 79% without, 89% with).
+[run]
+concurrency = greenlet,thread

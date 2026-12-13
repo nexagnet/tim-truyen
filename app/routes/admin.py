@@ -5,7 +5,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, desc
 from sqlalchemy.orm import load_only
@@ -13,13 +13,18 @@ from sqlalchemy.orm import load_only
 from app import config
 from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
-from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction
-from app import proposals
-from app.schemas import (ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
+from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelRights, RightsClaim, TakedownBatch
+from app import catalog, edge_purge
+from app import proposals, rights
+from app.schemas import (RightsUpdate, VisibilityUpdate, RightsBulkStatus, TakedownRequest, TakedownConfirm,
+                         RightsPolicyUpdate, RightsClaimResolve)
+from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
 from app.crawler.identity import work_key
+from app.crawler.cleaner import KIND_LABELS, classify_chapter, clean_content
 from app.crawler.sync_store import merge_catalog
+from app import data_check
 from app.translator import translation_manager
 from app.translator.batch_manager import batch_manager
 from app.exporters import export_to_txt, export_to_epub
@@ -184,6 +189,8 @@ async def crawl_novel_endpoint(payload: CrawlRequest, db: AsyncSession = Depends
             "source_url": catalog_url,
             "source_name": novel_info["source_name"],
             "work_key": identity or None,
+            # Strict copyright mode keeps a new import hidden until its rights are recorded.
+            "visibility": await rights.initial_visibility(db),
         }
         # Two admins pasting the same link race here; the unique index decides.
         await db.execute(dialect_insert(Novel).values(**values)
@@ -472,3 +479,281 @@ async def delete_comment_endpoint(comment_id: int, db: AsyncSession = Depends(ge
     await db.delete(await _comment_or_404(db, comment_id))
     await db.commit()
     return {"status": "deleted", "id": comment_id}
+
+
+
+# --- Copyright management (see app/rights.py and docs/RIGHTS.md) ---
+
+RIGHTS_PAGE_SIZE = 50
+TAKEDOWN_WORD = "GỠ"
+
+
+def _actor(request: Request) -> str:
+    session = getattr(request.state, "admin_session", None)
+    return (getattr(session, "username", None) or "admin")[:100]
+
+
+async def _novel_or_404(db: AsyncSession, novel_id: int) -> Novel:
+    novel = await db.get(Novel, novel_id)
+    if novel is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    return novel
+
+
+@router.get("/admin/ban-quyen", response_class=HTMLResponse)
+async def admin_rights_view(request: Request):
+    return templates.TemplateResponse(request=request, name="admin/admin_rights.html", context={
+        "statuses": rights.STATUSES, "visibilities": rights.VISIBILITIES, "scopes": rights.SCOPES,
+        "not_enough": rights.NOT_ENOUGH, "takedown_word": TAKEDOWN_WORD})
+
+
+@router.get("/api/admin/rights/overview")
+async def rights_overview_endpoint(db: AsyncSession = Depends(get_db)):
+    if await rights.apply_expiries(db):
+        await edge_purge.purge_everything()
+    return await rights.overview(db)
+
+
+@router.get("/api/admin/rights/novels")
+async def rights_list_endpoint(status: Optional[str] = Query(default=None, max_length=20),
+                               visibility: Optional[str] = Query(default=None, pattern="^(public|info|hidden)$"),
+                               q: Optional[str] = Query(default=None, max_length=100),
+                               page: int = Query(default=1, ge=1, le=10_000),
+                               db: AsyncSession = Depends(get_db)):
+    query = select(Novel, NovelRights).outerjoin(NovelRights, NovelRights.novel_id == Novel.id)
+    count = select(func.count(Novel.id))
+    filters = []
+    if status == "not_enough":
+        filters.append(Novel.rights_status.in_(rights.NOT_ENOUGH))
+    elif status:
+        if status not in rights.STATUS_LABELS:
+            raise HTTPException(status_code=422, detail="Tình trạng không hợp lệ.")
+        filters.append(Novel.rights_status == status)
+    if visibility:
+        filters.append(Novel.visibility == visibility)
+    if q and q.strip():
+        filters.append(catalog.search_filter(q.strip()))
+    for clause in filters:
+        query, count = query.where(clause), count.where(clause)
+    total = int(await db.scalar(count) or 0)
+    rows = (await db.execute(query.order_by(desc(Novel.view_count), Novel.id)
+                             .limit(RIGHTS_PAGE_SIZE).offset((page - 1) * RIGHTS_PAGE_SIZE))).all()
+    return {"page": page, "page_size": RIGHTS_PAGE_SIZE, "total": total,
+            "items": [rights.rights_dict(novel, record) for novel, record in rows]}
+
+
+@router.get("/api/admin/rights/novels/{novel_id}")
+async def rights_detail_endpoint(novel_id: int, db: AsyncSession = Depends(get_db)):
+    novel = await _novel_or_404(db, novel_id)
+    record = await db.get(NovelRights, novel_id)
+    data = rights.rights_dict(novel, record)
+    data["history"] = [rights.event_dict(item) for item in await rights.history(db, novel_id, 50)]
+    return data
+
+
+@router.put("/api/admin/rights/novels/{novel_id}")
+async def rights_update_endpoint(novel_id: int, payload: RightsUpdate, request: Request,
+                                 db: AsyncSession = Depends(get_db)):
+    novel = await _novel_or_404(db, novel_id)
+    try:
+        record = await rights.update_rights(db, novel, payload.model_dump(), _actor(request))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    await db.commit()
+    await db.refresh(novel)
+    return rights.rights_dict(novel, record)
+
+
+@router.post("/api/admin/rights/novels/{novel_id}/visibility")
+async def rights_visibility_endpoint(novel_id: int, payload: VisibilityUpdate, request: Request,
+                                     db: AsyncSession = Depends(get_db)):
+    novel = await _novel_or_404(db, novel_id)
+    record = await db.get(NovelRights, novel_id)
+    if payload.visibility == "public" and not payload.override and not rights.allows_full_text(
+            novel.rights_status, record.scope if record else "full_text", record.expires_on if record else None):
+        raise HTTPException(status_code=409, detail="Truyện này chưa đủ quyền để hiện toàn văn. "
+                                                    "Ghi nhận bản quyền trước, hoặc xác nhận hiện dù chưa đủ quyền.")
+    changed = await rights.set_visibility(db, novel, payload.visibility, _actor(request),
+                                          reason=payload.reason or ("Hiện dù chưa đủ quyền" if payload.override else None))
+    await db.commit()
+    purged = await edge_purge.purge_everything() if changed else None
+    return {"id": novel_id, "visibility": novel.visibility, "changed": changed, "cache_purged": purged}
+
+
+@router.post("/api/admin/rights/bulk-status")
+async def rights_bulk_status_endpoint(payload: RightsBulkStatus, request: Request, db: AsyncSession = Depends(get_db)):
+    changed = await rights.set_status_many(db, payload.novel_ids, payload.status, _actor(request))
+    return {"changed": changed, "status": payload.status}
+
+
+@router.post("/api/admin/rights/takedown/preview")
+async def takedown_preview_endpoint(payload: TakedownRequest, db: AsyncSession = Depends(get_db)):
+    if await rights.apply_expiries(db):
+        await edge_purge.purge_everything()
+    try:
+        return await rights.preview_takedown(db, payload.statuses, payload.mode)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+@router.post("/api/admin/rights/takedown")
+async def takedown_endpoint(payload: TakedownConfirm, request: Request, db: AsyncSession = Depends(get_db)):
+    if payload.confirm_word.strip().upper() != TAKEDOWN_WORD:
+        raise HTTPException(status_code=422, detail=f"Gõ chữ {TAKEDOWN_WORD} để xác nhận.")
+    try:
+        result = await rights.execute_takedown(db, statuses=payload.statuses, mode=payload.mode, token=payload.token,
+                                               actor=_actor(request), note=payload.note)
+    except rights.StalePreview as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    result.pop("novel_ids", None)
+    result["cache_purged"] = await edge_purge.purge_everything() if result["novel_count"] else None
+    return result
+
+
+@router.get("/api/admin/rights/batches")
+async def takedown_batches_endpoint(db: AsyncSession = Depends(get_db)):
+    batches = (await db.scalars(select(TakedownBatch).order_by(desc(TakedownBatch.id)).limit(50))).all()
+    return {"items": [rights.batch_dict(batch) for batch in batches]}
+
+
+@router.post("/api/admin/rights/batches/{batch_id}/restore")
+async def takedown_restore_endpoint(batch_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+    try:
+        result = await rights.restore_batch(db, batch_id, _actor(request))
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    result["cache_purged"] = await edge_purge.purge_everything() if result.get("restored") else None
+    return result
+
+
+@router.get("/api/admin/rights/history")
+async def rights_history_endpoint(novel_id: Optional[int] = Query(default=None, ge=1),
+                                  db: AsyncSession = Depends(get_db)):
+    return {"items": [rights.event_dict(item) for item in await rights.history(db, novel_id, 200)]}
+
+
+@router.put("/api/admin/rights/policy")
+async def rights_policy_endpoint(payload: RightsPolicyUpdate, request: Request, db: AsyncSession = Depends(get_db)):
+    return await rights.save_policy(db, strict=payload.strict, actor=_actor(request))
+
+
+@router.get("/api/admin/rights/claims")
+async def rights_claims_endpoint(state: str = Query(default="new", pattern="^(new|accepted|rejected|all)$"),
+                                 db: AsyncSession = Depends(get_db)):
+    query = (select(RightsClaim, Novel.title_vi, Novel.title).outerjoin(Novel, Novel.id == RightsClaim.novel_id)
+             .order_by(desc(RightsClaim.id)).limit(100))
+    if state != "all":
+        query = query.where(RightsClaim.status == state)
+    rows = (await db.execute(query)).all()
+    return {"items": [rights.claim_dict(claim, title_vi or title) for claim, title_vi, title in rows]}
+
+
+@router.post("/api/admin/rights/claims/{claim_id}/resolve")
+async def rights_claim_resolve_endpoint(claim_id: int, payload: RightsClaimResolve, request: Request,
+                                        db: AsyncSession = Depends(get_db)):
+    try:
+        claim = await rights.resolve_claim(db, claim_id, payload.decision, _actor(request),
+                                           mode=payload.mode, admin_note=payload.admin_note)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    data = rights.claim_dict(claim)
+    data["cache_purged"] = await edge_purge.purge_everything() if payload.decision == "accept" and claim.novel_id else None
+    return data
+
+
+@router.get("/api/admin/rights/export.csv")
+async def rights_export_endpoint(db: AsyncSession = Depends(get_db)):
+    """The rights register as a spreadsheet: one row per work, for the owner's records or a lawyer."""
+    import csv
+    import io
+    rows = (await db.execute(select(Novel, NovelRights).outerjoin(NovelRights, NovelRights.novel_id == Novel.id)
+                             .order_by(Novel.id))).all()
+    buffer = io.StringIO()
+    buffer.write("\ufeff")  # Excel opens UTF-8 with accents correctly only with a BOM
+    writer = csv.writer(buffer)
+    writer.writerow(["id", "ten_truyen", "ten_goc", "tac_gia", "nguon", "tinh_trang", "hien_thi", "pham_vi",
+                     "ben_cap_quyen", "lien_he", "so_hop_dong", "lanh_tho", "tu_ngay", "den_ngay", "khi_het_han",
+                     "link_chinh_thuc", "link_bang_chung", "ghi_chu", "cap_nhat_boi", "cap_nhat_luc"])
+
+    def cell(value):
+        text = "" if value is None else str(value)
+        # A cell that starts with = + - @ runs as a formula in Excel; novel titles are untrusted.
+        return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+    for novel, record in rows:
+        writer.writerow([cell(v) for v in (
+            novel.id, novel.title_vi, novel.title, novel.author, novel.source_name,
+            rights.STATUS_LABELS.get(novel.rights_status, novel.rights_status), novel.visibility,
+            record.scope if record else None, record.grantor if record else None,
+            record.grantor_contact if record else None, record.agreement_ref if record else None,
+            record.territory if record else None, record.starts_on if record else None,
+            record.expires_on if record else None, record.on_expiry if record else None,
+            record.official_url if record else None, record.evidence_url if record else None,
+            record.note if record else None, record.updated_by if record else None,
+            record.updated_at if record else None)])
+    stamp = rights.today().isoformat()
+    return Response(buffer.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="ban-quyen-{stamp}.csv"',
+                             "Cache-Control": "no-store"})
+
+
+# --- Chinese source data health -------------------------------------------------
+# Read-only report (same numbers as scripts/check_raw_data.py) plus the one write an admin
+# needs by hand: correcting a chapter's kind. A manual kind survives every later sync and
+# cleanup; "Trả về tự động" hands it back to the classifier.
+
+DATA_REVIEW_PAGE = 50
+
+
+@router.get("/admin/data-check", response_class=HTMLResponse)
+async def admin_data_check_view(request: Request):
+    return templates.TemplateResponse(request=request, name="admin/admin_data_check.html", context={})
+
+
+@router.get("/api/admin/data-check")
+async def data_check_endpoint(stale_days: int = Query(default=7, ge=1, le=365), db: AsyncSession = Depends(get_db)):
+    return await data_check.quick_report(db, stale_days=stale_days)
+
+
+@router.get("/api/admin/data-check/chapters")
+async def data_check_chapters(filter: str = Query(default="notice", pattern="^(notice|image|refetch|manual)$"),
+                              novel_id: Optional[int] = Query(default=None, ge=1),
+                              page: int = Query(default=1, ge=1, le=10_000),
+                              db: AsyncSession = Depends(get_db)):
+    query = (select(Chapter.id, Chapter.novel_id, Chapter.chapter_index, Chapter.chapter_title_raw,
+                    Chapter.kind, Chapter.kind_manual, Chapter.needs_refetch,
+                    func.length(Chapter.content_raw).label("length"),
+                    func.substr(Chapter.content_raw, 1, 160).label("preview"), Novel.title_vi, Novel.title)
+             .join(Novel, Novel.id == Chapter.novel_id))
+    if filter == "refetch":
+        query = query.where(Chapter.needs_refetch.is_(True))
+    elif filter == "manual":
+        query = query.where(Chapter.kind_manual.is_(True))
+    else:
+        query = query.where(Chapter.kind == filter)
+    if novel_id:
+        query = query.where(Chapter.novel_id == novel_id)
+    rows = (await db.execute(query.order_by(Chapter.novel_id, Chapter.chapter_index)
+                             .limit(DATA_REVIEW_PAGE).offset((page - 1) * DATA_REVIEW_PAGE))).all()
+    return {"page": page, "page_size": DATA_REVIEW_PAGE, "labels": KIND_LABELS, "items": [{
+        "id": row.id, "novel_id": row.novel_id, "novel_title": row.title_vi or row.title,
+        "chapter_index": row.chapter_index, "title": row.chapter_title_raw, "kind": row.kind or "story",
+        "manual": bool(row.kind_manual), "needs_refetch": bool(row.needs_refetch),
+        "length": row.length or 0, "preview": clean_content(row.preview or "").text[:120],
+    } for row in rows]}
+
+
+@router.post("/api/admin/chapters/{chapter_id}/kind")
+async def set_chapter_kind(chapter_id: int, payload: ChapterKindRequest, db: AsyncSession = Depends(get_db)):
+    chapter = await db.get(Chapter, chapter_id)
+    if chapter is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy chương.")
+    if payload.manual:
+        chapter.kind, chapter.kind_manual = payload.kind, True
+    else:
+        chapter.kind_manual = False
+        chapter.kind = classify_chapter(chapter.chapter_title_raw, chapter.content_raw or "")
+    await db.commit()
+    return {"id": chapter.id, "kind": chapter.kind, "manual": bool(chapter.kind_manual)}

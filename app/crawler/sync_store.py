@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, select, text, update
 
 from app.database import AsyncSessionLocal, dialect_insert
 from app.models import Chapter, Novel, SystemSetting
+from .cleaner import classify_chapter, clean_content
 from .security import MAX_CATALOG_CHAPTERS, canonical_url, same_source_url
 
 # 5 columns per row; well inside the 65535 bind parameters Postgres allows.
@@ -122,14 +123,15 @@ async def raw_candidates(novel_id, urls, limit, stale_before=None):
     async with AsyncSessionLocal() as db:
         base = select(Chapter.id, Chapter.url).where(
             Chapter.novel_id == novel_id, Chapter.url.in_(urls), Chapter.status != "translating")
+        # A chapter stored as page one of several is as good as missing.
         missing = (await db.execute(base.where(
-            (Chapter.content_raw.is_(None)) | (Chapter.content_raw == "")
+            (Chapter.content_raw.is_(None)) | (Chapter.content_raw == "") | Chapter.needs_refetch.is_(True)
         ).order_by(Chapter.chapter_index).limit(limit))).all()
         rows = [(row.id, row.url) for row in missing]
         if stale_before is None or len(rows) >= limit:
             return rows
         stale = (await db.execute(base.where(
-            Chapter.content_raw.is_not(None), Chapter.content_raw != "",
+            Chapter.content_raw.is_not(None), Chapter.content_raw != "", Chapter.needs_refetch.is_(False),
             # A raw fetched by the translation path has no timestamp; treat it as due.
             (Chapter.raw_fetched_at.is_(None)) | (Chapter.raw_fetched_at < stale_before)
         ).order_by(Chapter.raw_fetched_at.asc().nullsfirst()).limit(limit - len(rows)))).all()
@@ -137,7 +139,12 @@ async def raw_candidates(novel_id, urls, limit, stale_before=None):
 
 
 async def save_raw(chapter_id, payload):
-    content = payload.get("content", "").strip()
+    # Crawlers already clean; cleaning again is idempotent and protects every
+    # other path that hands raw text in.
+    cleaned = clean_content(payload.get("content", ""))
+    if cleaned.truncated:
+        raise ValueError("Nội dung chương bị cắt (còn trang sau); không lưu nửa chương.")
+    content = cleaned.text.strip()
     if not content:
         raise ValueError("Nguồn trả nội dung chương trống.")
     digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -145,19 +152,22 @@ async def save_raw(chapter_id, payload):
         row = await db.get(Chapter, chapter_id)
         if row is None:
             raise ValueError("Chương đã bị xóa trong khi đồng bộ.")
-        previous = row.raw_hash or (hashlib.sha256(row.content_raw.encode("utf-8")).hexdigest()
-                                    if row.content_raw else None)
-        changed = bool(previous and digest != previous)
+        # Compare against the old text cleaned the same way: text stored before the
+        # ad filter must not look like a source edit just because its ads are gone.
+        previous = clean_content(row.content_raw).text.strip() if row.content_raw else None
+        changed = bool(previous and content != previous)
+        kind = row.kind if row.kind_manual else classify_chapter(row.chapter_title_raw, content)
         values = {"content_raw": content, "raw_hash": digest, "raw_fetched_at": utcnow(),
-                  "source_changed": bool(row.source_changed or (changed and row.content_vi))}
+                  "source_changed": bool(row.source_changed or (changed and row.content_vi)),
+                  "kind": kind, "needs_refetch": False}
         # Never replace editor text or reset translation state during sync.
         await db.execute(update(Chapter).where(Chapter.id == chapter_id).values(**values))
         await db.commit()
-        return changed, bool(not row.content_vi and row.status == "pending")
+        return changed, bool(not row.content_vi and row.status == "pending" and kind == "story")
 
 
 async def raw_remaining(novel_id, urls):
     async with AsyncSessionLocal() as db:
         return await db.scalar(select(func.count(Chapter.id)).where(
             Chapter.novel_id == novel_id, Chapter.url.in_(urls),
-            (Chapter.content_raw.is_(None)) | (Chapter.content_raw == "")))
+            (Chapter.content_raw.is_(None)) | (Chapter.content_raw == "") | Chapter.needs_refetch.is_(True)))

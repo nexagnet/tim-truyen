@@ -5,7 +5,7 @@ import os
 from datetime import timedelta
 
 from bs4 import BeautifulSoup
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.database import AsyncSessionLocal, dialect_insert
 from app.models import Novel, SystemSetting
@@ -20,6 +20,13 @@ from .sync_store import (SyncLease, merge_catalog, raw_candidates, raw_remaining
 logger = logging.getLogger("auto_updater")
 SETTINGS_KEY = "auto_updater_config"
 BACKFILL_INTERVAL_SECONDS = 60
+
+
+def priority_order(query):
+    return query.order_by(
+        func.coalesce(Novel.view_count, 0).desc(), func.coalesce(Novel.favorite_count, 0).desc(),
+        func.coalesce(Novel.request_count, 0).desc(), func.coalesce(Novel.rating_count, 0).desc(),
+        func.coalesce(Novel.source_monthly_recommends, 0).desc(), Novel.id)
 
 
 class AutoUpdater:
@@ -90,6 +97,7 @@ class AutoUpdater:
         while self.is_running:
             try:
                 await self.load_settings()
+                await self._apply_licence_expiries()
                 if self.is_enabled:
                     await self.sync_all_novels()
             except Exception:
@@ -101,6 +109,12 @@ class AutoUpdater:
                 await asyncio.sleep(10)
                 elapsed += 10
                 await self.load_settings()
+
+    @staticmethod
+    async def _apply_licence_expiries():
+        from app import rights
+        async with AsyncSessionLocal() as db:
+            await rights.apply_expiries(db)
 
     def _next_delay(self):
         """Short delay while a backfill is still landing chapters.
@@ -134,6 +148,9 @@ class AutoUpdater:
             novel = await db.get(Novel, novel_id)
         if novel is None:
             return {"status": "error", "message": "Không tìm thấy truyện."}
+        if (novel.visibility or "public") != "public":
+            return {"status": "skipped", "new_chapters": 0, "total_chapters": novel.total_chapters or 0,
+                    "message": "Truyện đã bị gỡ hoặc chỉ hiện thông tin vì bản quyền; không đồng bộ nguồn."}
         crawler = get_crawler(novel.source_url)
         catalog = await crawler.get_chapter_list(novel.source_url)
         await lease.refresh()
@@ -178,10 +195,18 @@ class AutoUpdater:
         return {"raw_fetched": fetched, "raw_errors": errors, "raw_changed": changed,
                 "raw_remaining": await raw_remaining(novel_id, urls)}, translatable
 
-    async def sync_all_novels(self):
+    async def sync_all_novels(self, limit=None):
+        """Sync every novel, the ones readers use most first.
+
+        Order matters when a run is cut short (PC switched off, a scheduled run
+        with a novel limit): reading, shelving and requests go first, then the
+        source's own monthly ranking.
+        """
         self.last_sync_time = utcnow()
         async with AsyncSessionLocal() as db:
-            ids = list((await db.execute(select(Novel.id).order_by(Novel.id))).scalars())
+            # Works taken down for copyright, or kept as info pages only, are not crawled (app/rights.py).
+            ids = list((await db.execute(priority_order(select(Novel.id).where(Novel.visibility == "public"))
+                                         .limit(limit))).scalars())
         results = [await self.sync_single_novel(novel_id) for novel_id in ids]
         self.last_sync_stats = {
             "novels_checked": len(ids), "new_chapters_found": sum(r.get("new_chapters", 0) for r in results),
@@ -270,7 +295,9 @@ class AutoUpdater:
                     await db.execute(update(Novel).where(Novel.id == existing).values(**fields))
                     await db.commit()
                 return None
-            novel = Novel(title=info["title"], title_vi=info["title"], author=info["author"],
+            from app import rights
+            novel = Novel(visibility=await rights.initial_visibility(db),
+                          title=info["title"], title_vi=info["title"], author=info["author"],
                           description=info["description"], cover_url=info["cover_url"],
                           source_url=info["catalog_url"], source_name="piaotia",
                           work_key=identity or None, **fields)

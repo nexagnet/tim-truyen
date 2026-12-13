@@ -43,6 +43,15 @@ class Novel(Base):
     source_stats_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    # Copyright state (see app/rights.py and docs/RIGHTS.md). rights_status says what the site holds
+    # for this work; visibility is what readers get: "public" (full text), "info" (title, author,
+    # synopsis and a link to the official source) or "hidden" (410 everywhere). A takedown only
+    # changes visibility, never deletes a row, so it can be undone.
+    rights_status = Column(String(20), nullable=False, default="unknown", server_default="unknown")
+    visibility = Column(String(10), nullable=False, default="public", server_default="public")
+    visibility_changed_at = Column(DateTime, nullable=True)
+    # The takedown batch that removed it (NULL when it is visible or was hidden by hand).
+    takedown_batch_id = Column(Integer, nullable=True)
 
     chapters = relationship("Chapter", back_populates="novel", cascade="all, delete-orphan", order_by="Chapter.chapter_index")
     glossaries = relationship("Glossary", back_populates="novel", cascade="all, delete-orphan")
@@ -68,6 +77,13 @@ class Chapter(Base):
     raw_fetched_at = Column(DateTime, nullable=True)
     source_changed = Column(Boolean, nullable=False, default=False, server_default="0")
     status = Column(String(50), default="pending", index=True) # pending, translating, completed, error
+    # 'story', or an author's note ('notice': leave, thanks, vote begging) or an
+    # illustration page ('image'). Only 'story' chapters are queued for translation.
+    kind = Column(String(16), nullable=False, default="story", server_default="story")
+    # An admin decided ``kind`` by hand; automatic classification leaves it alone.
+    kind_manual = Column(Boolean, nullable=False, default=False, server_default="0")
+    # The stored raw is part of the chapter (a page of several); fetch it again.
+    needs_refetch = Column(Boolean, nullable=False, default=False, server_default="0")
     error_msg = Column(Text, nullable=True)
     translated_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
@@ -163,6 +179,87 @@ class NovelProposal(Base):
     note = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     reviewed_at = Column(DateTime, nullable=True)
+
+
+class NovelRights(Base):
+    """What the site holds for one work: the paper trail behind novels.rights_status.
+
+    One row per novel, created the first time an admin records something. Absent row = nothing
+    recorded (status "unknown"). Dates are calendar days in the site's own time zone."""
+    __tablename__ = "novel_rights"
+
+    novel_id = Column(Integer, ForeignKey("novels.id", ondelete="CASCADE"), primary_key=True)
+    # full_text: may publish the translation in full; info_only: may only show the info page.
+    scope = Column(String(20), nullable=False, default="full_text")
+    grantor = Column(String(255), nullable=True)            # who granted it: author, publisher, team
+    grantor_contact = Column(String(255), nullable=True)
+    agreement_ref = Column(String(255), nullable=True)      # contract number, email subject, ...
+    territory = Column(String(100), nullable=True)
+    starts_on = Column(Date, nullable=True)
+    expires_on = Column(Date, nullable=True)
+    # What readers get once expires_on has passed: "info" or "hidden".
+    on_expiry = Column(String(10), nullable=False, default="hidden")
+    official_url = Column(String(500), nullable=True)       # where an info page sends readers
+    evidence_url = Column(String(500), nullable=True)       # contract scan, email, page (e.g. Drive link)
+    note = Column(Text, nullable=True)
+    updated_by = Column(String(100), nullable=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class TakedownBatch(Base):
+    """One press of the takedown button: what was selected, how many, and whether it was undone."""
+    __tablename__ = "takedown_batches"
+
+    id = Column(Integer, primary_key=True)
+    mode = Column(String(10), nullable=False)               # "info" or "hidden"
+    statuses = Column(Text, nullable=False)                 # JSON list of rights statuses selected
+    novel_count = Column(Integer, nullable=False, default=0)
+    chapter_count = Column(Integer, nullable=False, default=0)
+    translated_count = Column(Integer, nullable=False, default=0)
+    actor = Column(String(100), nullable=False)
+    note = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    restored_at = Column(DateTime, nullable=True)
+    restored_by = Column(String(100), nullable=True)
+
+
+class RightsEvent(Base):
+    """Append-only history: every status change, takedown, restore and expiry, with who did it.
+
+    novel_id is a plain column (no foreign key) so the record outlives a deleted novel."""
+    __tablename__ = "rights_events"
+
+    id = Column(Integer, primary_key=True)
+    novel_id = Column(Integer, nullable=True, index=True)
+    novel_title = Column(String(255), nullable=True)
+    batch_id = Column(Integer, nullable=True, index=True)
+    action = Column(String(30), nullable=False)             # status, visibility, takedown, restore, expire, claim
+    old_value = Column(String(40), nullable=True)
+    new_value = Column(String(40), nullable=True)
+    detail = Column(Text, nullable=True)
+    actor = Column(String(100), nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
+
+
+class RightsClaim(Base):
+    """A copyright complaint sent through the public form, waiting for an admin."""
+    __tablename__ = "rights_claims"
+
+    id = Column(Integer, primary_key=True)
+    novel_id = Column(Integer, nullable=True, index=True)
+    page_url = Column(String(500), nullable=False)
+    claimant_name = Column(String(150), nullable=False)
+    claimant_email = Column(String(255), nullable=False)
+    organization = Column(String(255), nullable=True)
+    relationship_to_work = Column(String(30), nullable=False)  # owner, agent, other
+    work_description = Column(Text, nullable=False)
+    evidence_url = Column(String(500), nullable=True)
+    status = Column(String(20), nullable=False, default="new", index=True)  # new, accepted, rejected
+    admin_note = Column(Text, nullable=True)
+    actor_key = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    resolved_at = Column(DateTime, nullable=True)
+    resolved_by = Column(String(100), nullable=True)
 
 
 class SystemSetting(Base):

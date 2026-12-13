@@ -81,8 +81,16 @@
                     <span id="ratingStars" class="flex gap-0.5" role="group" aria-label="Chấm điểm truyện"></span>
                 </div>
 
+                {% if rights_info_only is defined and rights_info_only %}
+                {# Bản quyền: truyện chỉ được hiện thông tin (app/rights.py). Không có nút đọc hay tải. #}
+                <div class="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100 space-y-1">
+                    <p class="font-bold">Truyện này chỉ hiện thông tin giới thiệu.</p>
+                    <p>Nội dung chương không có trên {{ site_name if site_name is defined and site_name else 'trang này' }} vì chưa đủ quyền đăng.{% if official_url %} Bạn có thể đọc tại <a href="{{ official_url }}" rel="nofollow noopener" target="_blank" class="link link-warning">nguồn chính thức</a>.{% endif %}</p>
+                </div>
+                {% endif %}
                 <!-- Action Buttons -->
                 <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-2">
+                    {% if not (rights_info_only is defined and rights_info_only) %}
                     <a id="continueReading" href="#" data-base="{{ novel_url(novel) }}"
                        class="hidden btn btn-secondary btn-sm rounded-2xl gap-2 font-bold shadow-lg hover:scale-105 transition-all">
                         <i data-lucide="bookmark" class="w-4 h-4"></i> <span id="continueLabel">Đọc tiếp</span>
@@ -106,6 +114,7 @@
                     <button data-novel-action="vote" data-novel-id="{{ novel.id }}" class="btn btn-outline border-amber-500/40 text-amber-400 hover:bg-amber-500/10 btn-sm rounded-2xl gap-2 font-semibold">
                         <i data-lucide="rocket" class="w-4 h-4"></i> Yêu Cầu Dịch Thêm
                     </button>
+                    {% endif %}
 
                     <button data-novel-action="favorite" data-novel-id="{{ novel.id }}" data-title="{{ novel.title_vi or novel.title }}" data-cover="{{ novel.cover_url or '' }}" data-author="{{ novel.author or '' }}" data-total="{{ novel.total_chapters }}" id="btnFavNovel_{{ novel.id }}" class="btn btn-outline border-rose-500/40 text-rose-400 hover:bg-rose-500/10 btn-sm rounded-2xl gap-1.5 font-semibold">
                         <i data-lucide="heart" class="w-4 h-4"></i> Yêu Thích
@@ -243,7 +252,9 @@
                         </span>
                     </div>
                     <div>
-                        {% if chap.status == 'completed' %}
+                        {% if chap.kind and chap.kind != 'story' and chap.status != 'completed' %}
+                        <span class="badge badge-xs bg-sky-500/20 text-sky-300 border border-sky-500/30">{{ 'Ảnh' if chap.kind == 'image' else 'Lời tác giả' }}</span>
+                        {% elif chap.status == 'completed' %}
                         <span class="badge badge-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-mono">Dịch</span>
                         {% elif chap.status == 'translating' %}
                         <span class="badge badge-xs bg-amber-500/20 text-amber-400 border border-amber-500/30">Đang dịch</span>

@@ -162,6 +162,10 @@
     <div id="readingContainer" class="reader-paper card shadow-2xl border p-6 sm:p-10 md:p-14 rounded-3xl theme-dark relative">
         <!-- Title Header -->
         <div class="text-center space-y-2 border-b pb-6 mb-8 border-current/15">
+            {% if chapter.kind and chapter.kind != 'story' %}
+            {# Chapter kind (scripts/clean_raw_content.py): never translated, still readable. #}
+            <span class="badge badge-sm bg-sky-500/20 text-sky-300 border border-sky-500/30">{{ 'Ảnh minh hoạ' if chapter.kind == 'image' else 'Lời tác giả' }}</span>
+            {% endif %}
             <h1 id="chapterMainTitle" class="text-xl sm:text-2xl md:text-3xl font-black tracking-tight leading-snug font-heading reader-text">
                 {{ chapter.chapter_title_vi or chapter.chapter_title_raw }}
             </h1>
@@ -172,7 +176,11 @@
         </div>
 
         <!-- Translation Notice Banner (If not yet translated) -->
-        {% if chapter.status != 'completed' %}
+        {% if chapter.kind and chapter.kind != 'story' and chapter.status != 'completed' %}
+        <div class="p-4 border border-sky-500/30 rounded-2xl mb-6 text-center text-xs text-sky-200/80">
+            Đây là {{ 'trang ảnh minh hoạ' if chapter.kind == 'image' else 'lời tác giả gửi độc giả' }}, không phải nội dung truyện, nên không được dịch. Bạn có thể đọc tiếp chương sau.
+        </div>
+        {% elif chapter.status != 'completed' %}
         <div id="notTranslatedBanner" class="p-5 bg-amber-950/80 border border-amber-500/40 rounded-2xl mb-6 space-y-3 text-center">
             <div class="flex items-center justify-center gap-2 text-amber-300 font-bold text-sm">
                 <i data-lucide="alert-circle" class="w-5 h-5"></i>
@@ -205,6 +213,8 @@
                         <p class="reading-paragraph">{{ paragraph.strip() }}</p>
                         {% endif %}
                     {% endfor %}
+                {% elif chapter.kind and chapter.kind != 'story' %}
+                    <p class="text-center py-12 opacity-50 italic">Trang này không có nội dung truyện.</p>
                 {% else %}
                     <p class="text-center py-12 opacity-50 italic">Chương này chưa có bản dịch. Hãy bấm "Yêu cầu dịch chương" để quản trị viên ưu tiên dịch.</p>
                 {% endif %}
