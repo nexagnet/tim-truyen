@@ -18,7 +18,7 @@ from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, 
                       get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
 from app.models import AuditLog
-from app.routes import account, admin, auth, public
+from app.routes import account, admin, app_api, auth, public
 from app import view_counter
 
 logger = logging.getLogger(__name__)
@@ -105,6 +105,7 @@ app.add_middleware(BodyLimitMiddleware)
 app.include_router(auth.router)
 app.include_router(account.router)
 app.include_router(public.router)
+app.include_router(app_api.router)
 app.include_router(admin.router)
 
 

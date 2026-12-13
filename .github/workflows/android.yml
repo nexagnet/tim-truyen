@@ -1,0 +1,119 @@
+name: Android app
+
+# Builds the Android app in android/ into an APK.
+#  * pull request: build and keep the APK as a workflow artifact; if the build fails, the
+#    compiler errors are posted on the pull request.
+#  * push to master (or run by hand): also publish the APK as a GitHub Release, which is where
+#    readers download it: https://github.com/<owner>/<repo>/releases/latest/download/tim-truyen.apk
+# Signing: with the secrets below the APK is signed with the project's own key (so every update
+# installs over the last one). Without them it falls back to the debug key, which is new on every
+# run, so a release is only published without the secrets when started by hand with allow_debug_key.
+#   ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+
+on:
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+  push:
+    branches: [master]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      allow_debug_key:
+        description: 'Publish even without the signing secrets (the debug key changes every build, so updates will not install over each other)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HAVE_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The runner image ships the Android SDK; only the licences need accepting.
+      - name: Accept Android SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Signing with the project key."
+          else
+            echo "No signing secrets: the APK is signed with the debug key."
+          fi
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          gradle --no-daemon --stacktrace assembleRelease \
+            -PappVersionCode=${{ github.run_number }} \
+            -PappVersionName=1.0.${{ github.run_number }} 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk tim-truyen.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tim-truyen-apk
+          path: tim-truyen.apk
+          retention-days: 30
+
+      - name: Publish release
+        if: github.event_name != 'pull_request' && (env.HAVE_KEY == 'true' || inputs.allow_debug_key)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "app-v1.0.${{ github.run_number }}" tim-truyen.apk \
+            --target "${{ github.sha }}" \
+            --title "Tìm Truyện cho Android 1.0.${{ github.run_number }}" \
+            --notes "Tải tim-truyen.apk về điện thoại và mở để cài (cần bật cho phép cài ứng dụng từ nguồn này). Bản cập nhật cài đè lên bản cũ." \
+            --latest
+
+      - name: Post build errors on the pull request
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '### Android build failed'
+            echo
+            echo '```'
+            grep -E '^(e|w): |error:|FAILED|What went wrong|Caused by|Execution failed|Could not' "$GITHUB_WORKSPACE/build.log" | head -60 || true
+            echo '--- last lines ---'
+            tail -30 "$GITHUB_WORKSPACE/build.log" || true
+            echo '```'
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file "$RUNNER_TEMP/comment.md"
