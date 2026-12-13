@@ -39,6 +39,8 @@ NOTICE_MAX_LEN = 400
 NOTICE_KEYWORD_MAX_LEN = 3000
 IMAGE_MAX_TEXT = 150
 _IMAGE_MARKER = re.compile(r"\[\[\[cp\|[^\]\n]{0,300}\]\]\]")
+# Lines made only of these are part of the story (silence, dash, scene break), not debris.
+STORY_PUNCTUATION = frozenset(".。…·‥—–―─-*＊=＝#＃")
 _TAG = re.compile(r"</?[a-zA-Z][^<>\n]{0,60}>")
 
 
@@ -114,10 +116,26 @@ def is_page_marker(line: str, rules: _Rules | None = None) -> bool:
     return any(pattern.search(stripped) for pattern in rules.page_markers)
 
 
+def _strip_trailing_marker(line: str, rules: _Rules) -> str | None:
+    """The line without a page prompt glued to its end, or None when it has none."""
+    for pattern in rules.page_markers:
+        tail = _tail_pattern(pattern.pattern)
+        found = tail.search(line)
+        if found and found.start() > 0 and line[:found.start()].strip():
+            return line[:found.start()].strip()
+    return None
+
+
+@lru_cache(maxsize=32)
+def _tail_pattern(source: str) -> re.Pattern:
+    return re.compile(source[1:] if source.startswith("^") else source)
+
+
 def has_continue_hint(text: str, rules: _Rules | None = None) -> bool:
     """True when the page says it continues on another page."""
     rules = rules or load_rules()
-    return any(is_page_marker(line, rules) for line in text.splitlines())
+    return any(is_page_marker(line, rules) or _strip_trailing_marker(line.strip(), rules) is not None
+               for line in text.splitlines())
 
 
 def is_ad_line(line: str, rules: _Rules | None = None) -> bool:
@@ -131,7 +149,9 @@ def is_ad_line(line: str, rules: _Rules | None = None) -> bool:
         return True
     folded = _fold(stripped, rules.junk)
     if not folded:
-        return True  # Nothing but junk characters left: "&lt;/a&gt;" debris, "~~~".
+        # Nothing but junk characters left: "&lt;/a&gt;" debris, "~~~". But "......", "——" and "*****" are
+        # story: a character's silence, a dash, a scene break. Keep those.
+        return not all(ch in STORY_PUNCTUATION or ch.isspace() for ch in stripped)
     for words, max_len in rules.fuzzy:
         if len(folded) <= max_len and all(word in folded for word in words):
             return True
@@ -170,6 +190,13 @@ def clean_content(text: str | None, rules: _Rules | None = None) -> CleanResult:
             continue
         if is_page_marker(line, rules):
             removed.append(original)
+            last_marker_at = len(kept)
+            continue
+        head = _strip_trailing_marker(line, rules)
+        if head is not None:
+            # "…câu truyện。本章未完，请点击下一页继续": the prompt is glued to the last sentence.
+            edited.append((original, head))
+            kept.append(head)
             last_marker_at = len(kept)
             continue
         if is_ad_line(line, rules):
