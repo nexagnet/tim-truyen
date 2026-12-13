@@ -233,6 +233,8 @@ File `docs/lookup-gold.jsonl` (repo web) hoặc `docs/gold-template.jsonl` (rada
  "says_title": true, "is_novel": true, "good_links": ["..."], "note": "..."}
 ```
 
+Dòng chưa điền `url` được lệnh đo bỏ qua và đếm riêng, nên có thể điền dần. Dùng link đầy đủ, không dùng link TikTok rút gọn. Nếu biết mã truyện trong kho thì thêm `answer_work_key` để so chính xác hơn so theo tên.
+
 Thành phần: 20 YouTube (10 Shorts, 10 video dài), 10 TikTok; ít nhất 8 video **không** nói tên truyện; ít nhất 5 video không phải truyện chữ (để đo từ chối đúng). Lấy trước 13 video có đáp án của E5.
 
 ### 8.2 Số đo
