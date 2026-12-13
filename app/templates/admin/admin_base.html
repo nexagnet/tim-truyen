@@ -34,6 +34,7 @@
             {% if path.startswith('/admin/novel/') %}{{ nav_link(path, 'languages', 'Phòng dịch', true) }}{% endif %}
             {{ nav_link('/admin/batch', 'layers', 'Dịch hàng loạt', path == '/admin/batch') }}
             {{ nav_link('/admin/proposals', 'radar', 'Đề xuất từ radar', path == '/admin/proposals', pending) }}
+            {{ nav_link('/admin/tim-qua-video', 'clapperboard', 'Tìm qua video', path == '/admin/tim-qua-video') }}
             {{ nav_link('/admin/comments', 'message-square', 'Bình luận', path == '/admin/comments') }}
             {{ nav_link('/admin/sync', 'refresh-cw', 'Đồng bộ & cài đặt', path == '/admin/sync') }}
             {{ nav_link('/admin/data-check', 'database', 'Dữ liệu gốc', path == '/admin/data-check') }}

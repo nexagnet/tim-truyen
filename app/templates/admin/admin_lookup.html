@@ -1,0 +1,210 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Tìm truyện qua video{% endblock %}
+{% block heading %}Tìm truyện qua video{% endblock %}
+{% block subheading %}<p>Video review mà máy chưa chắc, trang đọc truyện chờ bật, link độc giả báo hỏng và hàng đợi máy ở nhà.</p>{% endblock %}
+
+{% block content %}
+{% include "admin/_links.html" %}
+<div class="a-chips" role="tablist" aria-label="Mục" id="lookupTabs" style="margin-bottom:12px"></div>
+<div class="a-note amber" style="margin-bottom:12px" id="lookupNote">Tên truyện, lý do và link đều do radar tự tìm. Mở video và link kiểm tra trước khi chốt hay bật.</div>
+<div id="lookupList" role="tabpanel" aria-live="polite"></div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(() => {
+    // Everything here comes from videos and other sites: textContent only (adm.el), never parsed as HTML.
+    const el = adm.el;
+    const TABS = [
+        { key: 'candidates', label: 'Chưa chắc', kind: 'videos', count: (o) => o.videos.candidates },
+        { key: 'not_found', label: 'Không tìm thấy', kind: 'videos', count: (o) => o.videos.not_found },
+        { key: 'solved', label: 'Đã giải', kind: 'videos', count: (o) => o.videos.solved },
+        { key: 'not_novel', label: 'Không phải truyện', kind: 'videos', count: (o) => o.videos.not_novel },
+        { key: 'sites', label: 'Trang đọc truyện', kind: 'sites', count: (o) => o.sites.pending },
+        { key: 'links', label: 'Link bị báo', kind: 'links', count: (o) => o.reported_links },
+        { key: 'requests', label: 'Hàng đợi máy ở nhà', kind: 'requests', count: (o) => o.requests.queued + o.requests.failed },
+    ];
+    const LINK_LABELS = { alive: 'Đang hiện', hidden: 'Đã ẩn', takedown: 'Đã gỡ' };
+    let current = 'candidates';
+
+    function safeHref(url) {
+        try { const u = new URL(url); return u.protocol === 'https:' ? u.href : null; } catch (_) { return null; }
+    }
+
+    function outLink(url, label) {
+        const href = safeHref(url);
+        if (!href) return el('span', 'mono faint', url || '');
+        const a = el('a', 'mono', label || url);
+        a.href = href; a.target = '_blank'; a.rel = 'nofollow noopener noreferrer';
+        return a;
+    }
+
+    function button(label, cls, onClick) {
+        const b = el('button', 'a-btn sm ' + (cls || ''), label);
+        b.type = 'button';
+        b.addEventListener('click', () => onClick(b));
+        return b;
+    }
+
+    async function post(url, json, b, message) {
+        adm.busy(b, true);
+        try { await adm.api(url, { method: 'POST', json }); showToast(message, 'success'); }
+        catch (error) { showToast(error.message, 'error'); adm.busy(b, false); return; }
+        load();
+    }
+
+    function workLine(w) {
+        const parts = [w.title_vi || w.title_hv || w.title_zh, w.title_zh && (w.title_vi || w.title_hv) ? w.title_zh : '',
+                       w.author_hv || w.author_zh ? 'Tác giả: ' + (w.author_hv || w.author_zh) : ''];
+        return parts.filter(Boolean).join(' · ');
+    }
+
+    function decide(item, status, workId, b, message) {
+        post(`/api/admin/lookup/videos/${encodeURIComponent(item.id)}/decide`, { status, work_id: workId }, b, message);
+    }
+
+    function searchBox(item) {
+        const box = el('div', 'a-row');
+        const input = el('input', 'a-input');
+        input.type = 'search'; input.placeholder = 'Tìm truyện khác trong kho (tên Việt, Hán Việt, tên Trung)';
+        input.maxLength = 100;
+        const results = el('div');
+        let timer = null;
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(async () => {
+                if (input.value.trim().length < 2) { results.replaceChildren(); return; }
+                try {
+                    const data = await adm.api('/api/admin/lookup/works?q=' + encodeURIComponent(input.value.trim()));
+                    results.replaceChildren(...data.items.map((w) => {
+                        const row = el('div', 'a-row');
+                        row.append(el('span', '', workLine(w)), button('Chốt truyện này', 'primary', (b) => decide(item, 'solved', w.id, b, 'Đã chốt.')));
+                        return row;
+                    }));
+                } catch (error) { showToast(error.message, 'error'); }
+            }, 300);
+        });
+        box.append(input);
+        const wrap = el('div');
+        wrap.append(box, results);
+        return wrap;
+    }
+
+    function videoCard(item) {
+        const box = el('article', 'a-prop');
+        const head = el('div', 'a-row');
+        head.style.justifyContent = 'space-between';
+        const names = el('div');
+        names.append(el('h3', '', item.title_seen || item.video_id), el('div', 'faint', [item.platform, item.channel_name].filter(Boolean).join(' · ')));
+        const tags = el('div', 'a-actions');
+        if (typeof item.confidence === 'number') tags.append(el('span', 'a-tag', 'Độ chắc ' + Math.round(item.confidence * 100) + '%'));
+        if (typeof item.viral_score === 'number') tags.append(el('span', 'a-tag amber', 'Viral ' + item.viral_score.toFixed(1)));
+        if (item.source) tags.append(el('span', 'a-tag', 'Nguồn: ' + item.source));
+        head.append(names, tags);
+        box.append(head, outLink(item.url, 'Mở video'));
+        const reasons = item.evidence && Array.isArray(item.evidence.reasons) ? item.evidence.reasons.filter((r) => typeof r === 'string') : [];
+        if (reasons.length) box.append(el('div', 'faint', 'Lý do: ' + reasons.slice(0, 3).join(' · ')));
+        if (item.work) box.append(el('div', 't-jade', 'Đã chốt: ' + workLine(item.work)));
+        if (item.candidates.length) {
+            const list = el('ol', 'a-steps');
+            list.append(...item.candidates.map((c) => {
+                const li = el('li');
+                li.append(el('span', '', workLine(c)), el('span', 'faint', ` · ${c.votes} phiếu độc giả` + (c.reason ? ' · ' + c.reason : '')));
+                li.append(button('Chốt', 'primary', (b) => decide(item, 'solved', c.id, b, 'Đã chốt.')));
+                return li;
+            }));
+            box.append(list);
+        }
+        if (item.none_votes) box.append(el('div', 'faint', `${item.none_votes} độc giả nói không có truyện nào đúng`));
+        const row = el('div', 'a-actions');
+        if (item.status !== 'not_found') row.append(button('Không có truyện', 'ghost', (b) => decide(item, 'not_found', null, b, 'Đã đánh dấu không tìm thấy.')));
+        if (item.status !== 'not_novel') row.append(button('Không phải video truyện', 'ghost', (b) => decide(item, 'not_novel', null, b, 'Đã đánh dấu.')));
+        box.append(row, searchBox(item));
+        return box;
+    }
+
+    function siteCard(site) {
+        const box = el('article', 'a-prop');
+        const head = el('div', 'a-row');
+        head.style.justifyContent = 'space-between';
+        const names = el('div');
+        names.append(el('h3', '', site.name || site.host), outLink('https://' + site.host + '/', site.host));
+        const tags = el('div', 'a-actions');
+        tags.append(el('span', 'a-tag ' + (site.enabled ? 'jade' : 'amber'), site.enabled ? 'Đang bật' : 'Chưa bật'));
+        if (site.licensed) tags.append(el('span', 'a-tag blue', 'Có bản quyền'));
+        tags.append(el('span', 'a-tag', adm.num(site.links) + ' link'));
+        head.append(names, tags);
+        box.append(head);
+        if (site.note) box.append(el('div', 'faint', 'Ghi chú: ' + site.note));
+        const url = `/api/admin/lookup/sites/${encodeURIComponent(site.id)}`;
+        const row = el('div', 'a-actions');
+        row.append(button(site.enabled ? 'Tắt' : 'Bật cho độc giả thấy', site.enabled ? 'ghost' : 'primary',
+                          (b) => post(url, { enabled: !site.enabled }, b, site.enabled ? 'Đã tắt.' : 'Đã bật.')));
+        row.append(button(site.licensed ? 'Bỏ dấu bản quyền' : 'Đánh dấu có bản quyền', 'ghost',
+                          (b) => post(url, { licensed: !site.licensed }, b, 'Đã lưu.')));
+        box.append(row);
+        return box;
+    }
+
+    function linkCard(link) {
+        const box = el('article', 'a-prop');
+        const head = el('div', 'a-row');
+        head.style.justifyContent = 'space-between';
+        const names = el('div');
+        names.append(el('h3', '', workLine(link.work)), outLink(link.url));
+        const tags = el('div', 'a-actions');
+        tags.append(el('span', 'a-tag', LINK_LABELS[link.status] || link.status),
+                    el('span', 'a-tag red', link.reports + ' lần báo'), el('span', 'a-tag', link.host + (link.site_enabled ? '' : ' (trang chưa bật)')));
+        head.append(names, tags);
+        box.append(head);
+        const url = `/api/admin/lookup/links/${encodeURIComponent(link.id)}/status`;
+        const row = el('div', 'a-actions');
+        row.append(button('Link vẫn tốt', 'primary', (b) => post(url, { status: 'alive' }, b, 'Đã giữ link.')),
+                   button('Ẩn link', 'ghost', (b) => post(url, { status: 'hidden' }, b, 'Đã ẩn.')),
+                   button('Gỡ hẳn', 'ghost', (b) => post(url, { status: 'takedown' }, b, 'Đã gỡ.')));
+        box.append(row);
+        return box;
+    }
+
+    function requestCard(r) {
+        const box = el('article', 'a-prop');
+        box.append(el('h3', '', `${r.platform} · ${r.video_id}`), outLink(r.url, 'Mở video'));
+        box.append(el('div', 'faint', `Trạng thái: ${r.status} · thử ${r.attempts} lần` + (r.last_error ? ' · lỗi: ' + r.last_error : '')));
+        if (r.status === 'failed') {
+            const row = el('div', 'a-actions');
+            row.append(button('Cho máy ở nhà thử lại', 'primary', (b) => post(`/api/admin/lookup/requests/${encodeURIComponent(r.id)}/retry`, undefined, b, 'Đã đưa lại vào hàng đợi.')));
+            box.append(row);
+        }
+        return box;
+    }
+
+    async function load() {
+        let overview;
+        try { overview = await adm.api('/api/admin/lookup/overview'); }
+        catch (error) { showToast(error.message, 'error'); return; }
+        const tabs = document.getElementById('lookupTabs');
+        tabs.replaceChildren(...TABS.map((tab) => {
+            const b = el('button', 'a-chip', tab.label + ' ');
+            b.type = 'button';
+            b.setAttribute('role', 'tab');
+            b.setAttribute('aria-selected', String(tab.key === current));
+            b.append(el('span', 'n', String(tab.count(overview) || 0)));
+            b.addEventListener('click', () => { current = tab.key; load(); });
+            return b;
+        }));
+        const tab = TABS.find((t) => t.key === current);
+        const list = document.getElementById('lookupList');
+        let items = [], render = videoCard, empty = 'Không có video nào ở mục này.';
+        try {
+            if (tab.kind === 'videos') items = (await adm.api('/api/admin/lookup/videos?status=' + encodeURIComponent(tab.key))).items;
+            if (tab.kind === 'sites') { items = (await adm.api('/api/admin/lookup/sites')).items; render = siteCard; empty = 'Chưa có trang nào.'; }
+            if (tab.kind === 'links') { items = (await adm.api('/api/admin/lookup/links?reported=true')).items; render = linkCard; empty = 'Không có link nào bị báo.'; }
+            if (tab.kind === 'requests') { items = (await adm.api('/api/admin/lookup/requests')).items; render = requestCard; empty = 'Hàng đợi trống.'; }
+        } catch (error) { showToast(error.message, 'error'); return; }
+        list.replaceChildren(...(items.length ? items.map(render) : [el('div', 'a-note', empty)]));
+    }
+    load();
+})();
+</script>
+{% endblock %}

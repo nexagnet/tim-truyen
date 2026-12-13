@@ -156,3 +156,21 @@ class RightsClaimResolve(InputModel):
     # On accept: hide the work at once (default), or keep an info page.
     mode: Literal["hidden", "info"] = "hidden"
     admin_note: str | None = Field(default=None, max_length=2000)
+
+
+class LookupDecision(InputModel):
+    """Admin's verdict on one video (find-by-video): the work it reviews, or that it has none."""
+    status: Literal["solved", "not_found", "not_novel"]
+    work_id: int | None = Field(default=None, ge=1)
+
+
+class LookupSiteUpdate(InputModel):
+    enabled: bool | None = None
+    licensed: bool | None = None
+    name: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=500)
+    ads_level: int | None = Field(default=None, ge=0, le=2)
+
+
+class LookupLinkStatus(InputModel):
+    status: Literal["alive", "hidden", "takedown"]
