@@ -138,18 +138,9 @@ Tài liệu đầy đủ (Claude Doc, chỉ chủ hệ thống mở được): h
 - Nhánh mới đáng thử: **phim ngắn có truyện gốc**. Theo báo cáo chuyển thể IP văn học mạng 2025, khoảng 62–70% phim ngắn nổi bật chuyển thể từ truyện mạng (phần lớn Fanqie). Đường khớp: tên phim lồng tiếng Việt → tên phim Trung → truyện gốc.
 - Bỏ nhóm kể lại truyện tranh khỏi radar truyện Trung (nhiều truyện tranh Hàn).
 
-### 3.5 Thiết kế tính năng "dán link video để tìm truyện" (đang làm)
+### 3.5 Tìm truyện qua video review (thiết kế đã chốt 13/12)
 
-Một thread của kênh trợ lý đang viết bản thiết kế chi tiết (bắt đầu 13/12). Khi xong sẽ có link riêng; phần này sẽ được cập nhật. Ý tưởng đã thống nhất với chủ hệ thống:
-1. Người đọc dán link TikTok/YouTube (hoặc Chia sẻ → Tìm Truyện). Hệ thống lấy tiêu đề, mô tả, phụ đề, lời đọc, chữ trên hình, bình luận; trả về 1–3 truyện kèm độ chắc chắn và link đọc.
-2. Khóa khớp mạnh nhất: **tên nhân vật đọc theo Hán Việt** (Lâm Phong, Tiêu Viêm...), đổi ngược ra chữ Hán rồi dò trong kho truyện Trung; cộng tên truyện, tác giả.
-3. Mỗi video giải một lần, lưu vĩnh viễn; người sau dán cùng video có kết quả ngay. Học theo kênh (kênh review hay lấy truyện từ vài nguồn quen).
-4. Giải trước video đang hot của các kênh lớn.
-5. Không tìm ra thì đưa vào hàng "Ai biết tên truyện?" cho cộng đồng trả lời, báo người hỏi khi có đáp án.
-6. Kéo người đọc tới: hợp tác kênh review gắn link Tìm Truyện vào mô tả; bot Messenger/Zalo nhận link. **Không tự bình luận hàng loạt.**
-7. Bắt đầu nhỏ: một ô "Dán link video" và bộ 30 video mẫu; đạt từ 80% đúng mới mở rộng.
-
-Lưu ý kỹ thuật đã kiểm: máy chủ đám mây bị chặn khi lấy phụ đề, lời đọc, bình luận từ TikTok/YouTube, nên phần giải video phải chạy trên PC ở nhà (giống crawler).
+Thiết kế chính nằm ở **`docs/TIM-TRUYEN-QUA-VIDEO.md`** và thay cho ý tưởng ban đầu từng ghi ở đây. Tóm tắt: giải trước video viral hằng ngày trên PC; danh bạ link bản dịch tiếng Việt xếp theo độ đủ chương và tốc độ ra chương, kiểm mỗi tuần; ô dán link trả ngay video đã giải, video mới thì giải gấp hoặc đưa 2–3 tên cho người đọc chọn. Tài liệu đó có kiến trúc, bảng dữ liệu, cách đo bằng 30 video mẫu, bảng chia việc giữa kênh trợ lý (code trên cloud) và dự án truyện (chạy trên PC), và kế hoạch từng PR.
 
 ---
 
@@ -195,34 +186,8 @@ Mỗi bước có tiêu chí xong. Làm theo thứ tự; bước nào chỉ cầ
 - Lệnh đo in: tỉ lệ ra đúng truyện ở vị trí 1 và trong top 3, tỉ lệ từ chối đúng, tỉ lệ có link đọc còn sống, thời gian giải mỗi video, chi phí.
 - Xong khi: có con số gốc cho luồng hiện tại. Ngưỡng để mở rộng: **≥80% đúng ở top 3**.
 
-### Bước 2. Kho "video đã giải" (nền của trả lời tức thì)
-- Bảng mới (đặt ở web, trên Neon) theo khóa `nền tảng + mã video`: tên truyện Việt, tên gốc, tác giả, độ tin, nguồn chứng cứ (mô tả, bình luận, tên nhân vật...), danh sách link đọc kèm trạng thái và lần kiểm cuối, trạng thái duyệt. Chỉ thêm cột/bảng, migration portable.
-- Radar trên PC ghi vào kho này (qua API quản trị có khóa, giống `/api/admin/proposals/import`, giới hạn kích thước).
-- Xong khi: một video radar đã giải tra được trên web bằng URL, không đánh thức radar.
-
-### Bước 3. Ô "Dán link video" trên web
-- Trang công khai nhận link TikTok/YouTube, chuẩn hóa URL (rút mã video, chặn URL lạ), tra kho. Có sẵn: trả kết quả ngay. Chưa có: đưa vào hàng đợi cho PC giải, báo "đang tìm", cho người đọc để lại đăng nhập để được báo khi xong. Rate limit, không gọi mạng ngoài từ Render.
-- Dữ liệu trả về hiển thị bằng auto-escape/`textContent`, link ngoài `rel="nofollow noopener"`.
-- Giao diện theo quy tắc 4.6 (chụp 1440/390, duyệt trước khi merge).
-- Xong khi: 30 video mẫu dán vào đều ra kết quả hoặc trạng thái chờ đúng.
-
-### Bước 4. Săn video viral và giải trước (trọng tâm chủ hệ thống nhấn mạnh)
-- **Nguồn:** YouTube Shorts và video dài tách riêng (đã có); danh sách kênh review và truyện audio chọn tay, đọc video mới qua `playlistItems` (1 đơn vị quota); TikTok qua hashtag (#reviewtruyen, #truyenaudio...) và kênh đã biết, trang công khai, không đăng nhập, dừng khi bị chặn.
-- **Chấm viral:** lượt xem/giờ theo từng loại (Shorts ngưỡng 20, video dài 100, đo lại sau), kèm tốc độ tăng giữa hai lần quét.
-- **Lọc sớm:** bỏ phim, truyện tranh, anime, truyện Việt tự viết ngay lúc quét (đã có, tiếp tục chỉnh). Video phim ngắn: thử nhánh "phim ngắn → truyện gốc" (bước 6).
-- **Lịch:** quét vài lần mỗi ngày trên PC, giải video mới theo thứ tự viral, giới hạn số lượt DeepSeek mỗi ngày.
-- Xong khi: đo được **tỉ lệ có sẵn đáp án** (trong các video người dán, bao nhiêu % đã giải trước). Ghi số này vào file này.
-
-### Bước 5. Giải tên truyện tốt hơn
-Theo thứ tự tín hiệu: mô tả và bình luận ghim (nhãn "Tên truyện:", "Tác phẩm:"), câu trả lời trong bình luận, tên truyện nói trong lời đọc, **tên nhân vật Hán Việt**, tác giả; khớp với chỉ mục mở rộng; LLM chỉ được **chọn** trong ≤5 ứng viên hoặc trả không biết; còn lại vào hàng chờ duyệt. Ghi bí danh khi người duyệt xác nhận để lần sau tự khớp.
-- Mở rộng chỉ mục ngoài piaotia: bảng xếp hạng Fanqie/Qidian hằng tháng (qua trang công khai, kiểm điều khoản trước), và **tên Việt trên trang dịch Việt** (khớp Việt–Việt, vì tên trong video là tên người dịch Việt đặt).
-- Xong khi: bộ đo bước 1 vượt 80% top 3.
-
-### Bước 6. Tìm link bản dịch và giữ link sống
-- Dựa trên radar #14. Thêm trang nguồn khi kiểm xong robots và điều khoản. Chủ hệ thống chưa chọn danh sách trang ưu tiên; mặc định: trang miễn phí, nhiều chương, cập nhật đều.
-- Chấm độ tin cho từng link: khớp tên và tác giả, số chương, còn truy cập được. Kiểm lại link định kỳ, đánh dấu chết, đổi thứ tự.
-- Có công tắc gỡ từng link và từng trang nguồn khi bị khiếu nại.
-- Xong khi: mỗi truyện trong kho có ít nhất một link sống được kiểm trong 7 ngày gần nhất (hoặc ghi rõ "chưa có bản dịch").
+### Bước 2 đến 6. Tìm truyện qua video: xem `docs/TIM-TRUYEN-QUA-VIDEO.md`
+Kho video đã giải, ô dán link, săn video viral, giải tên truyện và danh bạ link bản dịch giờ được mô tả và chia bước ở mục 9, 10 và 12 của tài liệu đó (thay cho nội dung cũ ở đây). Bộ đo 30 video mẫu ở bước 1 vẫn là việc làm trước.
 
 ### Bước 7. Sau khi tìm truyện chạy tốt
 - Nối NIE với web: đăng truyện AI viết (sau khi viết thử 3 chương đạt).
@@ -257,7 +222,7 @@ Theo thứ tự tín hiệu: mô tả và bình luận ghim (nhãn "Tên truyệ
 
 ## 8. Tài liệu chi tiết
 
-Web (repo này): `CLAUDE.md` (ràng buộc), `docs/RADAR.md` (nối radar), `docs/RIGHTS.md` (bản quyền, gỡ một chạm), `docs/CHIU_TAI.md` (chịu tải, việc bật Cloudflare), `docs/CI_CD.md` (deploy), `docs/CLOUDFLARE.md`, `docs/STORAGE.md`, `docs/IDEA_SEARCH.md`, `docs/AUDIO.md` (TTS, đang dừng), `docs/OPERATIONS.md`, `docs/BACKUP.md`. Lưu ý: `README.md` và `docs/ARCHITECTURE.md` còn mô tả mô hình dịch cũ và SQLite; số liệu hiện hành lấy theo file này và `CLAUDE.md`.
+Web (repo này): `CLAUDE.md` (ràng buộc), **`docs/TIM-TRUYEN-QUA-VIDEO.md` (thiết kế chính tìm truyện qua video và danh bạ link)**, `docs/RADAR.md` (nối radar), `docs/RIGHTS.md` (bản quyền, gỡ một chạm), `docs/CHIU_TAI.md` (chịu tải, việc bật Cloudflare), `docs/CI_CD.md` (deploy), `docs/CLOUDFLARE.md`, `docs/STORAGE.md`, `docs/IDEA_SEARCH.md`, `docs/AUDIO.md` (TTS, đang dừng), `docs/OPERATIONS.md`, `docs/BACKUP.md`. Lưu ý: `README.md` và `docs/ARCHITECTURE.md` còn mô tả mô hình dịch cũ và SQLite; số liệu hiện hành lấy theo file này và `CLAUDE.md`.
 
 Radar: `README.md`, `docs/PLAN.md`, `docs/TIM-TRUYEN-GOC.md` (các cách tìm truyện gốc và số liệu), `docs/NOI-VOI-WEB-DICH.md`, `docs/CD.md`, `docs/experiments/KET-QUA-E1-E5.md` (trong PR #11).
 
