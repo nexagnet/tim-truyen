@@ -1,6 +1,6 @@
 # 🛡️ HƯỚNG DẪN QUẢN TRỊ VIÊN (Admin Guide)
 
-Tài liệu này hướng dẫn quản trị viên vận hành hệ thống **Truyện Dịch Việt**, điều phối dịch thuật DeepSeek AI, quản lý tự động đồng bộ chương mới 24/7 và thiết lập từ điển Glossary.
+Tài liệu này hướng dẫn quản trị viên vận hành hệ thống **Tìm Truyện**, điều phối dịch thuật DeepSeek AI, quản lý tự động đồng bộ chương mới 24/7 và thiết lập từ điển Glossary.
 
 ---
 

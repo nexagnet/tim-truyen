@@ -1,6 +1,6 @@
 # 🔌 TÀI LIỆU REST API (API Reference)
 
-Tài liệu tham chiếu toàn bộ các API Endpoints của hệ thống **Truyện Dịch Việt**.
+Tài liệu tham chiếu toàn bộ các API Endpoints của hệ thống **Tìm Truyện**.
 
 ---
 
@@ -26,7 +26,7 @@ Tài liệu tham chiếu toàn bộ các API Endpoints của hệ thống **Truy
 {
   "status": "success",
   "request_count": 45,
-  "message": "Đã ghi nhận yêu cầu dịch (+1). Nhóm Truyện Dịch Việt sẽ ưu tiên dịch tiếp tác phẩm này!"
+  "message": "Đã ghi nhận yêu cầu dịch (+1). Nhóm Tìm Truyện sẽ ưu tiên dịch tiếp tác phẩm này!"
 }
 ```
 

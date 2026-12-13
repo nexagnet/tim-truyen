@@ -51,7 +51,7 @@ def verify(secret: str, code: str, now: float | None = None, window: int = 1) ->
     return True
 
 
-def provisioning_uri(secret: str, account: str, issuer: str = "Truyen Dich Viet") -> str:
+def provisioning_uri(secret: str, account: str, issuer: str = "Tìm Truyện") -> str:
     return f"otpauth://totp/{quote(issuer)}:{quote(account)}?secret={secret}&issuer={quote(issuer)}&digits={DIGITS}&period={STEP_SECONDS}"
 
 
