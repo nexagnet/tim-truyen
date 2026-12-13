@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% set meta_description = (novel.description or '')|striptags|truncate(160, True, '…') %}
+{% set meta_description = (novel.description_vi or novel.description or '')|striptags|truncate(160, True, '…') %}
 {% set robots_noindex = novel.translated_chapters == 0 %}
 {% if novel.cover_url and novel.cover_url.startswith('https://') %}{% set og_image = novel.cover_url %}{% endif %}
 {% block title %}{{ novel.title_vi or novel.title }} - Truyện Dịch Việt{% endblock %}
@@ -74,8 +74,19 @@
                     <progress class="progress progress-primary w-full h-2.5 rounded-full shadow-inner" value="{{ pct|round(1) }}" max="100"></progress>
                 </div>
 
+                <!-- Rating -->
+                <div id="ratingBox" data-novel-id="{{ novel.id }}" data-sum="{{ novel.rating_sum or 0 }}" data-count="{{ novel.rating_count or 0 }}"
+                     class="flex flex-wrap items-center justify-center md:justify-start gap-2 text-xs">
+                    <span id="ratingSummary" class="text-slate-300 font-semibold"></span>
+                    <span id="ratingStars" class="flex gap-0.5" role="group" aria-label="Chấm điểm truyện"></span>
+                </div>
+
                 <!-- Action Buttons -->
                 <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-2">
+                    <a id="continueReading" href="#" data-base="{{ novel_url(novel) }}"
+                       class="hidden btn btn-secondary btn-sm rounded-2xl gap-2 font-bold shadow-lg hover:scale-105 transition-all">
+                        <i data-lucide="bookmark" class="w-4 h-4"></i> <span id="continueLabel">Đọc tiếp</span>
+                    </a>
                     {% if first_translated %}
                     <a href="{{ chapter_url(novel, first_translated.chapter_index) }}" class="btn btn-primary btn-sm rounded-2xl gap-2 font-bold shadow-lg shadow-emerald-500/25 hover:scale-105 transition-all">
                         <i data-lucide="book-open" class="w-4 h-4"></i> Đọc Từ Đầu (Ch. {{ first_translated.chapter_index }})
@@ -86,9 +97,11 @@
                     </a>
                     {% endif %}
 
+                    {% if novel.translated_chapters %}
                     <button data-novel-action="download" data-novel-id="{{ novel.id }}" data-title="{{ novel.title_vi or novel.title }}" data-translated="{{ novel.translated_chapters }}" data-total="{{ novel.total_chapters }}" class="btn btn-outline border-slate-700 text-slate-200 hover:bg-slate-800 btn-sm rounded-2xl gap-2 font-semibold">
                         <i data-lucide="download" class="w-4 h-4 text-cyan-400"></i> Tải Offline
                     </button>
+                    {% endif %}
 
                     <button data-novel-action="vote" data-novel-id="{{ novel.id }}" class="btn btn-outline border-amber-500/40 text-amber-400 hover:bg-amber-500/10 btn-sm rounded-2xl gap-2 font-semibold">
                         <i data-lucide="rocket" class="w-4 h-4"></i> Yêu Cầu Dịch Thêm
@@ -131,7 +144,7 @@
                     Giới Thiệu Tác Phẩm
                 </h3>
                 <div class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line text-justify space-y-3">
-                    {{ novel.description or 'Tiểu thuyết tiên hiệp huyền huyễn đặc sắc, hành trình tu chân ly kỳ và hấp dẫn.' }}
+                    {{ novel.description_vi or novel.description or 'Tiểu thuyết tiên hiệp huyền huyễn đặc sắc, hành trình tu chân ly kỳ và hấp dẫn.' }}
                 </div>
             </div>
 
@@ -146,6 +159,7 @@
 
                 <!-- Post Comment Form -->
                 <form id="postCommentForm" onsubmit="handlePostComment(event)" class="space-y-3.5 bg-slate-800/50 p-4 sm:p-5 rounded-2xl border border-slate-700/60">
+                    <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label>Website <input type="text" id="commentWebsite" name="website" tabindex="-1" autocomplete="off" /></label></div>
                     <div class="flex flex-col sm:flex-row gap-2.5 items-start sm:items-center">
                         <div class="flex items-center gap-1.5 flex-shrink-0">
                             <span class="text-xs text-slate-400 font-bold">Đạo hiệu:</span>
@@ -164,6 +178,8 @@
                         </div>
                     </div>
 
+                    {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
+                    <div id="replyNotice" class="hidden flex items-center gap-2"></div>
                     <div class="flex gap-2">
                         <textarea id="commentContent" required placeholder="Chia sẻ cảm nghĩ về bộ truyện với các đồng đạo..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-900 border-slate-700 text-slate-200 flex-1 min-h-[65px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
                         <button type="submit" id="btnSubmitComment" class="btn btn-primary btn-sm rounded-2xl font-bold h-auto shadow-md shadow-emerald-500/20 px-5">Gửi</button>
@@ -244,18 +260,30 @@
                7,000-chapter novel. The filter above searches this page only. #}
             <div class="pt-3 mt-1 border-t border-slate-800 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
-                    <a href="?page={{ chapter_page - 1 }}#chaptersList"
-                       class="btn btn-xs rounded-xl gap-1 font-bold border-slate-700 {{ 'btn-disabled opacity-40' if chapter_page <= 1 else 'bg-slate-800 hover:bg-slate-700 text-slate-200' }}">
+                    {% if chapter_page > 1 %}
+                    <a href="?page={{ chapter_page - 1 }}#chaptersList" rel="prev"
+                       class="btn btn-xs rounded-xl gap-1 font-bold border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200">
                         <i data-lucide="chevron-left" class="w-3 h-3"></i> Trước
                     </a>
+                    {% else %}
+                    <span class="btn btn-xs rounded-xl gap-1 font-bold border-slate-700 btn-disabled opacity-40" aria-disabled="true">
+                        <i data-lucide="chevron-left" class="w-3 h-3"></i> Trước
+                    </span>
+                    {% endif %}
                     <span class="text-[11px] font-mono text-slate-400">
                         Chương {{ (chapter_page - 1) * chapters_per_page + 1 }}–{{ (chapter_page - 1) * chapters_per_page + chapters|length }}
                         <span class="text-slate-600">/ {{ chapter_total }}</span>
                     </span>
-                    <a href="?page={{ chapter_page + 1 }}#chaptersList"
-                       class="btn btn-xs rounded-xl gap-1 font-bold border-slate-700 {{ 'btn-disabled opacity-40' if chapter_page >= chapter_pages else 'bg-slate-800 hover:bg-slate-700 text-slate-200' }}">
+                    {% if chapter_page < chapter_pages %}
+                    <a href="?page={{ chapter_page + 1 }}#chaptersList" rel="next"
+                       class="btn btn-xs rounded-xl gap-1 font-bold border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200">
                         Sau <i data-lucide="chevron-right" class="w-3 h-3"></i>
                     </a>
+                    {% else %}
+                    <span class="btn btn-xs rounded-xl gap-1 font-bold border-slate-700 btn-disabled opacity-40" aria-disabled="true">
+                        Sau <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                    </span>
+                    {% endif %}
                 </div>
 
                 <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
@@ -306,7 +334,7 @@
                 <label for="dlLang" class="text-xs font-bold text-slate-300">Ngôn ngữ:</label>
                 <select id="dlLang" class="select select-bordered select-sm bg-slate-800 text-slate-200">
                     <option value="vi">Tiếng Việt — chỉ chương đã dịch hoàn thành</option>
-                    <option value="raw">Nguyên tác — chỉ nội dung đã lưu</option>
+                    {% if show_raw_text %}<option value="raw">Nguyên tác — chỉ nội dung đã lưu</option>{% endif %}
                 </select>
                 <p class="text-xs text-slate-400">Nếu thiếu nội dung trong dải đã chọn, hệ thống sẽ thông báo thay vì trộn ngôn ngữ.</p>
                 <label class="text-xs font-bold text-slate-300">Định dạng file:</label>
@@ -341,7 +369,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     let isSortAscending = true;
 
     function toggleChapterSort() {
@@ -452,33 +480,16 @@
             const res = await fetch('/api/novels/{{ novel.id }}/comments', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: userName, user_avatar: avatar, content: content })
+                body: JSON.stringify({ user_name: userName, user_avatar: avatar, content: content, parent_id: replyTarget ? replyTarget.id : null, website: document.getElementById('commentWebsite').value, turnstile_token: document.querySelector('#postCommentForm [name="cf-turnstile-response"]')?.value || '' })
             });
             const data = await res.json();
             if (res.ok) {
                 showToast('Đã đăng bình luận!', 'success', 'message-square');
                 document.getElementById('commentContent').value = '';
                 
-                const list = document.getElementById('commentsList');
-                const noMsg = document.getElementById('noCommentsMsg');
-                if (noMsg) noMsg.remove();
-
-                const newCard = document.createElement('div');
-                newCard.className = 'p-3.5 bg-slate-800/40 rounded-2xl border border-slate-800/80 space-y-1.5 text-xs hover:border-slate-700 transition-colors opacity-0 transform translate-y-2';
-                const header = ui.element('div', 'flex items-center justify-between');
-                const identity = ui.element('div', 'flex items-center gap-2');
-                identity.append(ui.element('span', 'text-base', avatar), ui.element('span', 'font-bold text-slate-200', userName));
-                header.append(identity, ui.element('span', 'text-[10px] text-slate-500 font-mono', 'Vừa xong'));
-                newCard.append(header, ui.element('p', 'text-slate-300 leading-relaxed pl-6', content));
-                list.insertBefore(newCard, list.firstChild);
-
-                requestAnimationFrame(() => {
-                    newCard.classList.remove('opacity-0', 'translate-y-2');
-                    newCard.classList.add('opacity-100', 'translate-y-0', 'transition-all', 'duration-300');
-                });
-
-                const countH = document.getElementById('commentCountHeader');
-                if (countH) countH.innerText = parseInt(countH.innerText || '0') + 1;
+                replyTarget = null;
+                updateReplyNotice();
+                await refreshComments();
             } else {
                 showToast('Lỗi: ' + (data.detail || 'Không thể gửi bình luận'), 'error');
             }
@@ -489,12 +500,134 @@
         }
     }
 
+    // The page HTML may come from a shared cache; the list itself never does.
+    let replyTarget = null;
+
+    function updateReplyNotice() {
+        const notice = document.getElementById('replyNotice');
+        if (!notice) return;
+        if (!replyTarget) { notice.classList.add('hidden'); notice.replaceChildren(); return; }
+        const cancel = ui.element('button', 'btn btn-ghost btn-xs', 'Huỷ');
+        cancel.type = 'button';
+        cancel.addEventListener('click', () => { replyTarget = null; updateReplyNotice(); });
+        notice.replaceChildren(ui.element('span', 'text-xs text-emerald-300', 'Đang trả lời ' + replyTarget.name), cancel);
+        notice.classList.remove('hidden');
+        document.getElementById('commentContent').focus();
+    }
+
+    async function reportComment(id, button) {
+        button.disabled = true;
+        try {
+            const res = await fetch('/api/comments/' + encodeURIComponent(id) + '/report', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+            showToast(res.ok ? 'Đã gửi báo cáo cho quản trị viên.' : 'Không gửi được báo cáo.', res.ok ? 'success' : 'error');
+        } catch (err) { showToast('Lỗi kết nối', 'error'); }
+    }
+
+    function commentCard(item, isReply) {
+        const card = ui.element('div', 'p-3.5 bg-slate-800/40 rounded-2xl border border-slate-800/80 space-y-1.5 text-xs hover:border-slate-700 transition-colors' + (isReply ? ' ml-6' : ''));
+        const header = ui.element('div', 'flex items-center justify-between');
+        const identity = ui.element('div', 'flex items-center gap-2');
+        identity.append(ui.element('span', 'text-base', item.user_avatar || '🧙‍♂️'), ui.element('span', 'font-bold text-slate-200', item.user_name));
+        if (item.is_guest) identity.append(ui.element('span', 'badge badge-xs badge-ghost', 'Khách'));
+        header.append(identity, ui.element('span', 'text-[10px] text-slate-500 font-mono', item.created_at));
+        const actions = ui.element('div', 'flex gap-2 pl-6');
+        if (!isReply) {
+            const reply = ui.element('button', 'text-[10px] text-slate-400 hover:text-emerald-300', 'Trả lời');
+            reply.type = 'button';
+            reply.addEventListener('click', () => { replyTarget = { id: item.id, name: item.user_name }; updateReplyNotice(); });
+            actions.append(reply);
+        }
+        const report = ui.element('button', 'text-[10px] text-slate-500 hover:text-rose-300', 'Báo cáo');
+        report.type = 'button';
+        report.addEventListener('click', () => reportComment(item.id, report));
+        actions.append(report);
+        card.append(header, ui.element('p', 'text-slate-300 leading-relaxed pl-6', item.content), actions);
+        return card;
+    }
+
+    async function refreshComments() {
+        try {
+            const res = await fetch('/api/novels/{{ novel.id }}/comments', { cache: 'no-store' });
+            if (!res.ok) return;
+            const items = await res.json();
+            const list = document.getElementById('commentsList');
+            if (!list || !Array.isArray(items)) return;
+            const replies = new Map();
+            items.filter(item => item.parent_id).forEach(item => {
+                if (!replies.has(item.parent_id)) replies.set(item.parent_id, []);
+                replies.get(item.parent_id).unshift(item);
+            });
+            const cards = [];
+            items.filter(item => !item.parent_id).forEach(item => {
+                cards.push(commentCard(item, false));
+                (replies.get(item.id) || []).forEach(reply => cards.push(commentCard(reply, true)));
+            });
+            if (cards.length) {
+                list.replaceChildren(...cards);
+            } else {
+                const empty = ui.element('div', 'text-center py-8 text-slate-500 text-xs italic', 'Chưa có bình luận nào. Hãy là người đầu tiên để lại cảm nghĩ!');
+                empty.id = 'noCommentsMsg';
+                list.replaceChildren(empty);
+            }
+            const countH = document.getElementById('commentCountHeader');
+            if (countH) countH.textContent = String(items.length);
+        } catch (err) { /* keep the server-rendered list */ }
+    }
+
+    // ---- Rating (one per account) -------------------------------------------------
+    function renderRating(sum, count, mine) {
+        const summary = document.getElementById('ratingSummary');
+        summary.textContent = count > 0 ? '★ ' + (sum / count).toFixed(1) + ' (' + count + ' đánh giá)' : 'Chưa có đánh giá';
+        const holder = document.getElementById('ratingStars');
+        const buttons = [];
+        for (let value = 1; value <= 5; value++) {
+            const star = ui.element('button', 'text-lg leading-none ' + (value <= mine ? 'text-amber-400' : 'text-slate-600 hover:text-amber-300'), '★');
+            star.type = 'button';
+            star.title = value + ' sao';
+            star.addEventListener('click', () => submitRating(value));
+            buttons.push(star);
+        }
+        holder.replaceChildren(...buttons);
+    }
+
+    async function submitRating(stars) {
+        if (!window.isUserLoggedIn) { showToast('Hãy đăng nhập để chấm điểm truyện.', 'info'); return; }
+        try {
+            const res = await fetch('/api/novels/{{ novel.id }}/rating', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stars }) });
+            const data = await res.json();
+            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Không chấm điểm được.');
+            renderRating(data.rating_sum, data.rating_count, stars);
+            showToast('Đã ghi nhận ' + stars + ' sao.', 'success');
+        } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    function setupRating() {
+        const box = document.getElementById('ratingBox');
+        renderRating(Number(box.dataset.sum), Number(box.dataset.count), 0);
+    }
+
+    // ---- "Đọc tiếp" from the reading history (this device and the synced account) ----
+    function setupContinue() {
+        const link = document.getElementById('continueReading');
+        const entry = getReadingHistory()['{{ novel.id }}'];
+        const index = entry && Number(entry.chapter_index);
+        if (!link || !Number.isSafeInteger(index) || index < 1) return;
+        link.href = link.dataset.base + '/chuong-' + index;
+        document.getElementById('continueLabel').textContent = 'Đọc tiếp chương ' + index;
+        link.classList.remove('hidden');
+    }
+
     // Update favorite button status on load
     document.addEventListener('DOMContentLoaded', () => {
         const favs = getFavorites();
         const isFav = favs.some(f => f.id === {{ novel.id }});
         updateFavoriteButtonState({{ novel.id }}, isFav);
         selectAvatar('🧙‍♂️');
+        refreshComments();
+        setupRating();
+        setupContinue();
     });
 </script>
 {% endblock %}

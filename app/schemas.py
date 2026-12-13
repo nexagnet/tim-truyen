@@ -57,6 +57,15 @@ class CommentCreate(InputModel):
     user_avatar: Literal["🧙‍♂️", "⚔️", "🐉", "🌸", "🔥", "📜", "⚡"] = "🧙‍♂️"
     content: str = Field(min_length=1, max_length=5000)
     chapter_index: int | None = Field(default=None, ge=1)
+    # Honeypot: the forms render this input hidden, so only a script that fills every field sets it.
+    website: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=2048)
+    # One level of replies: the id of a top-level comment on the same novel and chapter.
+    parent_id: int | None = Field(default=None, ge=1)
+
+
+class CommentReport(InputModel):
+    reason: str = Field(default="", max_length=100)
 
 
 class ProposalImportRequest(InputModel):

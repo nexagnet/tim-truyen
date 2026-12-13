@@ -60,6 +60,7 @@
             </div>
 
             <div class="flex items-center gap-3 flex-wrap justify-end">
+                <a href="/admin/comments" class="btn btn-ghost btn-sm text-xs text-slate-300 hover:text-white rounded-xl">Bình luận</a>
                 <a href="/admin/proposals" class="btn btn-ghost btn-sm text-xs text-slate-300 hover:text-white rounded-xl">Đề xuất từ radar</a>
                 <span class="text-xs text-slate-300">{{ admin_username }}</span>
                 <button type="button" data-admin-logout class="btn btn-sm btn-ghost text-rose-300">Đăng xuất</button>
@@ -88,7 +89,7 @@
         <p>© 2026 Truyện Dịch Việt Admin Panel • Quản trị dịch thuật DeepSeek AI & Tự động đồng bộ nguồn ngầm 24/7</p>
     </footer>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
         lucide.createIcons();
 
         function showToast(message, type = 'info', iconName = null, duration = 3000) {

@@ -11,6 +11,7 @@ from typing import List, Optional
 
 from ebooklib import epub
 
+from app.chapter_text import chapter_body
 from app.config import EXPORT_DIR
 from app.models import Chapter, Novel
 
@@ -41,9 +42,9 @@ def _prepare(novel, chapters, start_idx, end_idx, lang, extension):
         raise ExportContentError(f"Thiếu {label} ở {len(missing)} chương: {indices}.")
     rows = tuple((c.chapter_index,
                   (c.chapter_title_vi or f"Chương {c.chapter_index}") if lang == "vi" else c.chapter_title_raw,
-                  (c.content_vi if lang == "vi" else c.content_raw).strip()) for c in selected)
+                  (chapter_body(c) if lang == "vi" else c.content_raw).strip()) for c in selected)
     metadata = (novel.title_vi or novel.title, novel.title, novel.author or "Chưa rõ", novel.description or "")
-    snapshot = (2, novel.id, metadata, start_idx, end, lang, rows)
+    snapshot = (3, novel.id, metadata, start_idx, end, lang, rows)
     digest = hashlib.sha256(json.dumps(snapshot, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     path = EXPORT_DIR / f"novel-{novel.id}-{start_idx}-{end}-{lang}-{digest}.{extension}"

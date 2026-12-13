@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Truyện Dịch Việt - Nền Tảng Đọc & Tải Tiểu Thuyết Tiên Hiệp{% endblock %}</title>
     <link rel="icon" type="image/png" href="/static/images/logo.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/static/images/icon-192.png">
+    <meta name="theme-color" content="#022c22">
     {% set page_description = meta_description if meta_description is defined and meta_description else "Đọc và tải tiểu thuyết Trung Quốc đã dịch sang tiếng Việt: tiên hiệp, huyền huyễn, đô thị, ngôn tình." %}
     <meta name="description" content="{{ page_description }}">
     {% if robots_noindex is defined and robots_noindex %}<meta name="robots" content="noindex,follow">{% endif %}
@@ -25,6 +28,8 @@
 
     <!-- Tailwind CSS & DaisyUI -->
     <link href="/static/css/app.css" rel="stylesheet">
+    {% if turnstile_sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
+    {% if cf_analytics_token %}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ cf_analytics_token }}"}'></script>{% endif %}
     <meta name="admin-authenticated" content="{{ 'true' if is_admin else 'false' }}">
     <script src="/static/js/app.js"></script>
     <script src="/static/js/lucide.min.js"></script>
@@ -588,6 +593,11 @@
                     <span class="hidden md:inline">Thể loại</span>
                 </a>
 
+                <a href="/tu-truyen" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
+                    <i data-lucide="bookmark-check" class="w-4 h-4 text-rose-400"></i>
+                    <span class="hidden md:inline">Tủ truyện</span>
+                </a>
+
                 <!-- Header search: suggestions are built with textContent, never innerHTML -->
                 <form action="/tim-kiem" method="get" role="search" class="relative hidden lg:block" autocomplete="off">
                     <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
@@ -643,6 +653,11 @@
                             <button onclick="syncUserData(true)" class="flex items-center gap-2 py-2 hover:bg-slate-800 rounded-xl">
                                 <i data-lucide="cloud" class="w-4 h-4 text-cyan-400"></i> Đồng Bộ Đám Mây
                             </button>
+                        </li>
+                        <li>
+                            <a href="/tai-khoan" class="flex items-center gap-2 py-2 hover:bg-slate-800 rounded-xl">
+                                <i data-lucide="user-cog" class="w-4 h-4 text-emerald-400"></i> Tài Khoản
+                            </a>
                         </li>
                         <li class="border-t border-slate-800 pt-1">
                             <button onclick="handleUserLogout()" class="flex items-center gap-2 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl">
@@ -709,7 +724,14 @@
             </div>
             <div class="text-center md:text-right text-[11px] text-slate-500 space-y-0.5">
                 <p>© 2026 Truyện Dịch Việt • Dịch thuật tự động DeepSeek AI 24/7</p>
-                <p>Nội dung phi thương mại nhằm mục đích chia sẻ và giao lưu văn học mạng.</p>
+                <p>Bản dịch tự động để chia sẻ và giao lưu văn học mạng. Quyền tác giả thuộc về tác giả gốc.</p>
+                <p class="space-x-2">
+                    <a href="/gioi-thieu" class="hover:text-emerald-400">Giới thiệu</a>
+                    <a href="/lien-he" class="hover:text-emerald-400">Liên hệ</a>
+                    <a href="/dmca" class="hover:text-emerald-400">DMCA</a>
+                    <a href="/dieu-khoan" class="hover:text-emerald-400">Điều khoản</a>
+                    <a href="/chinh-sach-bao-mat" class="hover:text-emerald-400">Bảo mật</a>
+                </p>
             </div>
         </div>
     </footer>
@@ -856,6 +878,10 @@
                 <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-sm w-full rounded-2xl font-bold shadow-lg shadow-emerald-500/25 gap-2">
                     <i data-lucide="log-in" class="w-4 h-4"></i> Đăng Nhập
                 </button>
+                {% if google_login_enabled %}
+                <a href="/dang-nhap/google" class="btn btn-sm w-full rounded-2xl bg-white text-slate-900 hover:bg-slate-200 border-none font-semibold">Đăng nhập bằng Google</a>
+                {% endif %}
+                <a href="/quen-mat-khau" class="block text-center text-[11px] text-slate-400 hover:text-emerald-300">Quên mật khẩu?</a>
             </form>
 
             <!-- Register Form -->
@@ -885,6 +911,7 @@
                         <button type="button" onclick="selectRegAvatar('🦁')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🦁</button>
                     </div>
                     <input type="hidden" id="regAvatar" value="🧙‍♂️" />
+                    {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
                 </div>
                 <button type="submit" id="btnRegSubmit" class="btn btn-primary btn-sm w-full rounded-2xl font-bold shadow-lg shadow-emerald-500/25 gap-2">
                     <i data-lucide="sparkles" class="w-4 h-4"></i> Tạo Tài Khoản & Đồng Bộ
@@ -896,7 +923,7 @@
         </form>
     </dialog>
 
-    <script>
+    <script nonce="{{ csp_nonce }}">
         lucide.createIcons();
 
         // Open Donate Modal
@@ -1281,7 +1308,7 @@
                 const res = await fetch('/api/user/register', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password, display_name: displayName, avatar, initial_data: initialData })
+                    body: JSON.stringify({ username, password, display_name: displayName, avatar, initial_data: initialData, turnstile_token: document.querySelector('#userRegisterForm [name="cf-turnstile-response"]')?.value || '' })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.detail || 'Đăng ký không thành công');
@@ -1301,6 +1328,8 @@
         async function handleUserLogout() {
             try {
                 await fetch('/api/user/logout', { method: 'POST' });
+                // Chapters cached for offline reading may carry this reader's name: drop them.
+                if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'clear' });
                 showToast('Đã đăng xuất thành công!', 'info');
                 setTimeout(() => window.location.reload(), 400);
             } catch (err) {

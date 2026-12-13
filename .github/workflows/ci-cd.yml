@@ -20,10 +20,10 @@ jobs:
     env:
       SKIP_DOTENV: '1'
       APIKEY_DEEPSEEK: test-only-never-real-credentials
-      DEEPSEEK_MODEL: deepseek-v4-flash
+      DEEPSEEK_MODEL: deepseek-flash
       APP_ENV: test
       SESSION_COOKIE_SECURE: 'false'
-      DATA_DIR: ${{ runner.temp }}/truyen-tests
+      DATA_DIR: /tmp/truyen-tests
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

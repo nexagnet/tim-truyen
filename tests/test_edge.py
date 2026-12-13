@@ -66,6 +66,7 @@ async def test_without_trust_all_visitors_share_the_peer_limit(client, monkeypat
 @pytest.mark.asyncio
 async def test_anonymous_public_pages_are_edge_cacheable(client, sample_novel, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_CACHE_SECONDS", 600)
+    monkeypatch.setattr(config, "CHAPTER_CACHE_SECONDS", 600)
     for path in ("/", f"/truyen/truyen-thu-{sample_novel.id}", f"/truyen/truyen-thu-{sample_novel.id}/chuong-1", "/the-loai", "/bang-xep-hang"):
         response = await client.get(path)
         assert response.status_code == 200, path

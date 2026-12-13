@@ -1,5 +1,6 @@
 import datetime
-from sqlalchemy import Boolean, Column, Integer, String, Text, DateTime, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, Integer, String, Text, DateTime, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import false
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -11,6 +12,10 @@ class Novel(Base):
     title_vi = Column(String(255), nullable=True)
     author = Column(String(255), nullable=True)
     description = Column(Text, nullable=True)
+    # Vietnamese synopsis (written by scripts/vietnamize.py); the page prefers it over the source's Chinese text.
+    description_vi = Column(Text, nullable=True)
+    # Accent-free title/author text that search matches against; kept in step by the listeners below.
+    search_text = Column(Text, nullable=True)
     cover_url = Column(String(500), nullable=True)
     source_url = Column(String(500), nullable=False)
     source_name = Column(String(100), default="piaotia")
@@ -22,6 +27,9 @@ class Novel(Base):
     favorite_count = Column(Integer, default=0)
     request_count = Column(Integer, default=0)
     view_count = Column(Integer, default=0, server_default="0")
+    # Running totals of the 1-5 star ratings; the average is rating_sum / rating_count.
+    rating_sum = Column(Integer, nullable=False, default=0, server_default="0")
+    rating_count = Column(Integer, nullable=False, default=0, server_default="0")
     # Genre comes from the ranking section a novel was discovered under: the
     # per-novel info page leaves its own category field blank.
     category = Column(String(40), nullable=True, index=True)
@@ -97,8 +105,26 @@ class Comment(Base):
     content = Column(Text, nullable=False)
     likes = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    # Moderation: hidden comments stay in the table (an admin can restore them) but are never served.
+    hidden = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Keyed hash of the poster's address; lets the duplicate check and the admin see who flooded.
+    actor_key = Column(String(64), nullable=True)
+    # Author's reader account (NULL for a guest or once the account is deleted) and, for a reply, the comment it answers.
+    user_id = Column(Integer, nullable=True)
+    parent_id = Column(Integer, nullable=True)
 
     novel = relationship("Novel", back_populates="comments")
+
+
+class CommentReport(Base):
+    __tablename__ = "comment_reports"
+    __table_args__ = (UniqueConstraint("comment_id", "actor_key", name="uq_report_once"),)
+
+    id = Column(Integer, primary_key=True)
+    comment_id = Column(Integer, ForeignKey("comments.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_key = Column(String(64), nullable=False)
+    reason = Column(String(100), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
 class NovelCard(Base):
@@ -180,11 +206,21 @@ class User(Base):
     display_name = Column(String(100), nullable=True)
     avatar = Column(String(50), default="🧙‍♂️")
     data_json = Column(Text, default="{}")
+    # Optional. Only a verified address is used to send a password reset.
+    email = Column(String(255), nullable=True)
+    email_verified_at = Column(DateTime, nullable=True)
+    # Opt-in weekly email about new translated chapters of the reader's favourites (sent by scripts/send_digest.py).
+    digest_enabled = Column(Boolean, nullable=False, default=False, server_default=false())
+    digest_sent_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
     updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
                         onupdate=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
 
     sessions = relationship("UserSession", back_populates="user", cascade="all, delete-orphan")
+    identities = relationship("UserIdentity", back_populates="user", cascade="all, delete-orphan")
+    tokens = relationship("EmailToken", back_populates="user", cascade="all, delete-orphan")
+
+    __table_args__ = (Index("uq_users_email", "email", unique=True),)
 
 
 class UserSession(Base):
@@ -197,3 +233,61 @@ class UserSession(Base):
     created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
 
     user = relationship("User", back_populates="sessions")
+
+
+class UserIdentity(Base):
+    """A sign-in method linked to a reader account (today: Google). Never merged by email."""
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("provider", "subject", name="uq_identity_subject"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(20), nullable=False)
+    subject = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+
+    user = relationship("User", back_populates="identities")
+
+
+class EmailToken(Base):
+    """One-time token mailed to a reader (purpose "reset" or "verify"); only its hash is stored."""
+    __tablename__ = "email_tokens"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose = Column(String(10), nullable=False)
+    email = Column(String(255), nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))
+
+    user = relationship("User", back_populates="tokens")
+
+
+class NovelDailyView(Base):
+    """Readers per novel per day (one per visitor), so 7- and 30-day charts need one small table, not a log."""
+    __tablename__ = "novel_daily_views"
+
+    novel_id = Column(Integer, ForeignKey("novels.id", ondelete="CASCADE"), primary_key=True)
+    day = Column(Date, primary_key=True)
+    views = Column(Integer, nullable=False, default=0)
+
+
+class NovelRating(Base):
+    """One 1-5 star rating per reader account and novel."""
+    __tablename__ = "novel_ratings"
+
+    novel_id = Column(Integer, ForeignKey("novels.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    stars = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+from sqlalchemy import event  # noqa: E402
+from app.textfold import search_text as _search_text  # noqa: E402
+
+
+@event.listens_for(Novel, "before_insert")
+@event.listens_for(Novel, "before_update")
+def _refresh_search_text(mapper, connection, target):
+    target.search_text = _search_text(target.title_vi, target.title, target.author)

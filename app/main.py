@@ -1,4 +1,5 @@
 import logging
+import secrets
 import re
 from contextlib import asynccontextmanager
 
@@ -7,18 +8,27 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
+from app import auth as auth_module
 from app import config
+from app.body_limit import BodyLimitMiddleware
 from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
                       get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
 from app.models import AuditLog
-from app.routes import admin, auth, public
+from app.routes import account, admin, auth, public
 
 logger = logging.getLogger(__name__)
 
 # Pages whose HTML is identical for every anonymous visitor, so a shared cache
 # (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
 PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
+CHAPTER_PAGE = re.compile(r"^/truyen/[a-z0-9-]*\d+/chuong-\d+$")
+# (attempts, seconds) per visitor for the reader account endpoints. The general
+# write limit (20/min) is far too loose for guessing passwords or minting accounts.
+READER_AUTH_LIMITS = {
+    "/api/user/login": (10, 300), "/api/user/register": (5, 3600), "/api/user/password/forgot": (3, 3600),
+    "/api/user/password/reset": (10, 3600), "/api/user/password/change": (10, 3600), "/api/user/email": (5, 3600),
+    "/api/comments/report": (10, 3600)}
 NOINDEX_PREFIXES = ("/admin", "/api/", "/tim-kiem")
 
 
@@ -30,14 +40,36 @@ def apply_edge_cache(request: Request, response) -> None:
         return
     if COOKIE_NAME in request.cookies or USER_COOKIE_NAME in request.cookies:
         response.headers["Cache-Control"] = "private, no-store"
-    elif config.PUBLIC_CACHE_SECONDS and "set-cookie" not in response.headers:
-        response.headers["Cache-Control"] = (
-            f"public, max-age=0, s-maxage={config.PUBLIC_CACHE_SECONDS}, stale-while-revalidate=86400")
+    elif "set-cookie" not in response.headers:
+        seconds = config.CHAPTER_CACHE_SECONDS if CHAPTER_PAGE.match(request.url.path) else config.PUBLIC_CACHE_SECONDS
+        if seconds:
+            response.headers["Cache-Control"] = f"public, max-age=0, s-maxage={seconds}, stale-while-revalidate=86400"
+
+
+BASE_CSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+# Every script origin the pages load: the site itself, Turnstile, and Cloudflare Web Analytics.
+SCRIPT_SOURCES = "'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com"
+
+
+def csp_headers(nonce: str) -> dict:
+    """The CSP header(s) for one response, according to CSP_MODE (off, report-only, enforce)."""
+    script = f"script-src {SCRIPT_SOURCES} 'nonce-{nonce}'; frame-src https://challenges.cloudflare.com"
+    if config.CSP_MODE == "enforce":
+        return {"Content-Security-Policy": f"{BASE_CSP}; {script}"}
+    headers = {"Content-Security-Policy": BASE_CSP}
+    if config.CSP_MODE == "report-only":
+        headers["Content-Security-Policy-Report-Only"] = f"{script}; report-uri /api/csp-report"
+    return headers
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config.validate_production()
+    from app.monitoring import init_sentry
+    init_sentry()
+    if config.ADMIN_USERNAME and not auth_module.is_password_hash(config.ADMIN_PASSWORD_HASH):
+        logger.warning("ADMIN_PASSWORD_HASH is not a PBKDF2 hash: admin login is disabled until it is replaced "
+                       "(generate one with: python -m app.auth hash-password)")
     await init_db()
     embedded = None
     if config.RUN_EMBEDDED_WORKER:
@@ -54,17 +86,21 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Truyện Dịch Việt", lifespan=lifespan, docs_url=None if config.APP_ENV == "production" else "/docs")
 app.state.rate_limiter = RateLimiter()
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
+app.add_middleware(BodyLimitMiddleware)
 app.include_router(auth.router)
+app.include_router(account.router)
 app.include_router(public.router)
 app.include_router(admin.router)
 
 
 @app.middleware("http")
 async def security_boundary(request: Request, call_next):
+    request.state.csp_nonce = secrets.token_urlsafe(16)
     request.state.admin_session = await get_session(request)
     request.state.user_session, request.state.current_user = await get_user_session(request)
     path = request.url.path
-    request.state.actor_key = keyed_hash(client_ip(request))
+    request.state.actor_ip = client_ip(request)
+    request.state.actor_key = keyed_hash(request.state.actor_ip)
     if path.startswith("/admin") and path not in {"/admin/login", "/admin/logout"} and not request.state.admin_session:
         return RedirectResponse("/admin/login", status_code=303)
     limit = 5 if path == "/admin/login" and request.method == "POST" else 300
@@ -72,13 +108,15 @@ async def security_boundary(request: Request, call_next):
     key = f"{request.state.actor_key}:{'login' if limit == 5 else 'all'}"
     if not path.startswith(("/static/", "/health/")) and not app.state.rate_limiter.allow(key, limit, window):
         return JSONResponse({"detail": "Quá nhiều yêu cầu. Vui lòng thử lại sau."}, status_code=429, headers={"Retry-After": str(window)})
+    reader_limit = READER_AUTH_LIMITS.get(path) if request.method == "POST" else None
+    if reader_limit and not app.state.rate_limiter.allow(f"{request.state.actor_key}:{path}", *reader_limit):
+        return JSONResponse({"detail": "Quá nhiều lần thử. Vui lòng thử lại sau."}, status_code=429,
+                            headers={"Retry-After": str(reader_limit[1])})
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         try:
             check_origin(request)
         except HTTPException as error:
             return JSONResponse({"detail": error.detail}, status_code=error.status_code)
-        if int(request.headers.get("content-length", "0") or "0") > 65_536:
-            return JSONResponse({"detail": "Yêu cầu quá lớn."}, status_code=413)
         if not request.state.admin_session and path != "/admin/login":
             if not app.state.rate_limiter.allow(f"write:{request.state.actor_key}", 20, 60):
                 return JSONResponse({"detail": "Vui lòng chờ trước khi gửi thêm."}, status_code=429)
@@ -86,7 +124,7 @@ async def security_boundary(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Content-Security-Policy"] = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+    response.headers.update(csp_headers(request.state.csp_nonce))
     if config.APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if path.startswith(NOINDEX_PREFIXES):

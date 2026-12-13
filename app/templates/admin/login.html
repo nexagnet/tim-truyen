@@ -28,6 +28,12 @@
                 <label for="password" class="block text-sm font-semibold mb-2">Mật khẩu</label>
                 <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" class="input input-bordered w-full bg-slate-800">
             </div>
+            {% if totp_required %}
+            <div>
+                <label for="totp_code" class="block text-sm font-semibold mb-2">Mã xác thực 6 số</label>
+                <input id="totp_code" name="totp_code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10" class="input input-bordered w-full bg-slate-800">
+            </div>
+            {% endif %}
             <button type="submit" class="btn w-full bg-emerald-500 text-slate-950 border-none hover:bg-emerald-400">Đăng nhập</button>
         </form>
         <a href="/" class="block text-sm text-slate-400 hover:text-white">← Về trang đọc truyện</a>

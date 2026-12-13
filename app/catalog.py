@@ -4,9 +4,12 @@ The source exposes nine ranking sections (``booksort1``..``booksort9``); the
 code a novel was discovered under is the only reliable genre signal, because
 the per-novel info page leaves its own category field blank.
 """
-from sqlalchemy import desc, nullslast, or_, select
+import datetime
 
-from app.models import Novel
+from sqlalchemy import desc, func, nullslast, or_, select
+
+from app.models import Novel, NovelDailyView
+from app.textfold import fold_text
 
 # (slug, source booksort code, source label, Vietnamese label)
 GENRES = (
@@ -47,7 +50,22 @@ VI_ORDERINGS = {
     "yeu-thich": ("Được yêu thích", Novel.favorite_count),
     "yeu-cau": ("Được yêu cầu dịch", Novel.request_count),
     "da-dich": ("Dịch được nhiều nhất", Novel.translated_chapters),
+    # Computed from other tables, so there is no single column: see ranked_query.
+    "7-ngay": ("Đọc nhiều 7 ngày qua", None),
+    "30-ngay": ("Đọc nhiều 30 ngày qua", None),
+    "danh-gia": ("Đánh giá cao nhất", None),
 }
+
+# Orderings offered on a genre page (label, ORDER BY terms).
+GENRE_SORTS = {
+    "doc-nhieu": ("Đọc nhiều", (desc(Novel.view_count), desc(Novel.updated_at))),
+    "moi-cap-nhat": ("Mới cập nhật", (desc(Novel.updated_at),)),
+    "nhieu-chuong-dich": ("Nhiều chương dịch", (desc(Novel.translated_chapters), desc(Novel.updated_at))),
+}
+
+WINDOWS = {"7-ngay": 7, "30-ngay": 30}
+# Bayesian average: a novel with one 5-star vote must not outrank one with fifty 4.8s.
+PRIOR_STARS, PRIOR_WEIGHT = 3.5, 5
 
 CN_ORDERINGS = {
     "de-cu": ("Tổng đề cử tại nguồn", Novel.source_recommends),
@@ -65,15 +83,30 @@ def ordering(board, key):
     return chosen, label, column
 
 
-def ranked_query(board, key):
+def window_views(days, today=None):
+    """Readers per novel over the last `days` days (today included)."""
+    since = (today or datetime.datetime.utcnow().date()) - datetime.timedelta(days=days - 1)
+    return (select(NovelDailyView.novel_id.label("novel_id"), func.sum(NovelDailyView.views).label("total"))
+            .where(NovelDailyView.day >= since).group_by(NovelDailyView.novel_id).subquery())
+
+
+def ranked_query(board, key, today=None):
     """Rows with no measurement sort last instead of pretending to be zero."""
     chosen, label, column = ordering(board, key)
+    if chosen in WINDOWS:
+        views = window_views(WINDOWS[chosen], today)
+        return chosen, label, (select(Novel).join(views, views.c.novel_id == Novel.id)
+                               .order_by(desc(views.c.total), desc(Novel.updated_at), Novel.id))
+    if chosen == "danh-gia":
+        score = (Novel.rating_sum + PRIOR_STARS * PRIOR_WEIGHT) / (Novel.rating_count + PRIOR_WEIGHT)
+        return chosen, label, (select(Novel).where(Novel.rating_count > 0)
+                               .order_by(desc(score), desc(Novel.rating_count), Novel.id))
     query = select(Novel).order_by(nullslast(desc(column)), desc(Novel.updated_at), Novel.id)
     return chosen, label, query
 
 
 def search_filter(term):
-    """Match the Vietnamese title, the source title, or the author.
+    """Match the Vietnamese title, the source title, or the author, with or without accents.
 
     LIKE wildcards are escaped: a reader searching "100%" means the characters,
     not "anything", and an unescaped _ silently matches any single character.
@@ -82,6 +115,11 @@ def search_filter(term):
     for character in (LIKE_ESCAPE, "%", "_"):
         escaped = escaped.replace(character, LIKE_ESCAPE + character)
     pattern = f"%{escaped}%"
+    folded = fold_text(term)
+    for character in (LIKE_ESCAPE, "%", "_"):
+        folded = folded.replace(character, LIKE_ESCAPE + character)
     return or_(Novel.title.ilike(pattern, escape=LIKE_ESCAPE),
                Novel.title_vi.ilike(pattern, escape=LIKE_ESCAPE),
-               Novel.author.ilike(pattern, escape=LIKE_ESCAPE))
+               Novel.author.ilike(pattern, escape=LIKE_ESCAPE),
+               # Accent-free match: "pham nhan" finds "Phàm Nhân Tu Tiên".
+               Novel.search_text.like(f"%{folded}%", escape=LIKE_ESCAPE))

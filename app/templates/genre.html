@@ -15,11 +15,23 @@
         <p class="text-sm text-slate-400 font-mono">{{ genre.source_label }} &middot; {{ total | grouped }} truyện</p>
     </header>
 
+    <form method="get" class="flex flex-wrap items-center gap-2 text-xs" aria-label="Bộ lọc">
+        <select name="status" class="select select-bordered select-sm bg-slate-900 border-slate-700 text-slate-200 rounded-xl" onchange="this.form.submit()">
+            <option value="">Mọi tình trạng</option>
+            {% for key, label in status_labels.items() %}<option value="{{ key }}" {{ 'selected' if status == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="sort" class="select select-bordered select-sm bg-slate-900 border-slate-700 text-slate-200 rounded-xl" onchange="this.form.submit()">
+            {% for key, entry in sorts.items() %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ entry[0] }}</option>{% endfor %}
+        </select>
+        <label class="flex items-center gap-1.5 text-slate-300"><input type="checkbox" name="translated" value="1" class="checkbox checkbox-xs" {{ 'checked' if translated }} onchange="this.form.submit()"> Chỉ truyện đã có chương dịch</label>
+        <noscript><button type="submit" class="btn btn-xs">Lọc</button></noscript>
+    </form>
+
     {% if novels %}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {% for novel in novels %}{% include "_novel_card.html" %}{% endfor %}
     </div>
-    {% with page_url = '/the-loai/' ~ genre.slug ~ '?page=__PAGE__' %}
+    {% with page_url = '/the-loai/' ~ genre.slug ~ '?page=__PAGE__' ~ filter_query %}
         {% include "_pagination.html" %}
     {% endwith %}
     {% else %}

@@ -42,11 +42,20 @@ def user_password_hash(password: str) -> str:
     return f"pbkdf2_sha256:100000:{salt}:{digest}"
 
 
+def is_password_hash(encoded: str) -> bool:
+    """True when the value looks like a PBKDF2 hash this module can verify."""
+    parts = (encoded or "").replace("$", ":").split(":")
+    return len(parts) == 4 and parts[0] == "pbkdf2_sha256" and parts[1].isdigit() and bool(parts[2]) and bool(parts[3])
+
+
 def verify_password(password: str, encoded: str) -> bool:
+    """Check a password against a stored PBKDF2 hash.
+
+    The stored value is never compared to the password directly: otherwise
+    anyone who reads the configuration could log in by typing the hash itself.
+    """
     if not encoded or not password:
         return False
-    if hmac.compare_digest(password, encoded):
-        return True
     try:
         parts = encoded.replace("$", ":").split(":")
         if len(parts) == 4 and parts[0] == "pbkdf2_sha256":
@@ -94,7 +103,7 @@ def client_ip(request) -> str:
 
 
 def credential_version() -> str:
-    return keyed_hash(f"{config.ADMIN_USERNAME}:{config.ADMIN_PASSWORD_HASH}")
+    return keyed_hash(f"{config.ADMIN_USERNAME}:{config.ADMIN_PASSWORD_HASH}:{config.ADMIN_TOTP_SECRET}")
 
 
 async def get_session(request: Request):

@@ -13,7 +13,7 @@ from sqlalchemy.orm import load_only
 from app import config
 from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
-from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
+from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction
 from app import proposals
 from app.schemas import (ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
@@ -411,3 +411,64 @@ async def import_proposal_catalog_endpoint(proposal_id: int, db: AsyncSession = 
     item.reviewed_at = utcnow()
     await db.commit()
     return {**result, "proposal": proposals.proposal_dict(item)}
+
+
+# --- Comment moderation -------------------------------------------------------
+# Hiding keeps the row (an admin can restore it); deleting removes it for good.
+
+COMMENT_PAGE_SIZE = 30
+
+
+@router.get("/admin/comments", response_class=HTMLResponse)
+async def admin_comments_view(request: Request):
+    return templates.TemplateResponse(request=request, name="admin/admin_comments.html", context={})
+
+
+@router.get("/api/admin/comments")
+async def list_comments_admin(state: str = Query(default="visible", pattern="^(visible|hidden|all|reported)$"),
+                              page: int = Query(default=1, ge=1, le=10_000),
+                              db: AsyncSession = Depends(get_db)):
+    reports = (select(CommentReport.comment_id, func.count().label("total")).group_by(CommentReport.comment_id).subquery())
+    query = (select(Comment, Novel.title_vi, Novel.title, func.coalesce(reports.c.total, 0))
+             .join(Novel, Novel.id == Comment.novel_id).outerjoin(reports, reports.c.comment_id == Comment.id))
+    if state == "reported":
+        query = query.where(reports.c.total > 0, Comment.hidden.is_(False))
+    elif state != "all":
+        query = query.where(Comment.hidden.is_(state == "hidden"))
+    query = query.order_by(desc(Comment.created_at), desc(Comment.id)).limit(COMMENT_PAGE_SIZE).offset((page - 1) * COMMENT_PAGE_SIZE)
+    rows = (await db.execute(query)).all()
+    return {"page": page, "items": [{
+        "id": c.id, "novel_id": c.novel_id, "novel_title": title_vi or title, "chapter_index": c.chapter_index,
+        "user_name": c.user_name, "content": c.content, "hidden": bool(c.hidden), "likes": c.likes or 0,
+        "created_at": c.created_at.isoformat() if c.created_at else None,
+        "actor": (c.actor_key or "")[:8], "reports": int(reported),
+        "parent_id": c.parent_id, "guest": c.user_id is None,
+    } for c, title_vi, title, reported in rows]}
+
+
+async def _comment_or_404(db: AsyncSession, comment_id: int) -> Comment:
+    comment = await db.get(Comment, comment_id)
+    if comment is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bình luận.")
+    return comment
+
+
+@router.post("/api/admin/comments/{comment_id}/hide")
+async def hide_comment_endpoint(comment_id: int, db: AsyncSession = Depends(get_db)):
+    (await _comment_or_404(db, comment_id)).hidden = True
+    await db.commit()
+    return {"status": "hidden", "id": comment_id}
+
+
+@router.post("/api/admin/comments/{comment_id}/unhide")
+async def unhide_comment_endpoint(comment_id: int, db: AsyncSession = Depends(get_db)):
+    (await _comment_or_404(db, comment_id)).hidden = False
+    await db.commit()
+    return {"status": "visible", "id": comment_id}
+
+
+@router.delete("/api/admin/comments/{comment_id}")
+async def delete_comment_endpoint(comment_id: int, db: AsyncSession = Depends(get_db)):
+    await db.delete(await _comment_or_404(db, comment_id))
+    await db.commit()
+    return {"status": "deleted", "id": comment_id}

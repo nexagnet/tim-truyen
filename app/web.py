@@ -1,5 +1,7 @@
+import re
 from fastapi.templating import Jinja2Templates
 from app import config
+from app.chapter_text import chapter_body
 from app.config import BASE_DIR
 
 
@@ -12,6 +14,13 @@ def identity_context(request):
         "current_user": current_user,
         "is_user_authenticated": current_user is not None
     }
+
+
+def display_context(request):
+    return {"show_raw_text": config.SHOW_RAW_TEXT, "turnstile_sitekey": config.TURNSTILE_SITEKEY if config.TURNSTILE_SECRET else "",
+            "google_login_enabled": bool(config.GOOGLE_CLIENT_ID and config.GOOGLE_CLIENT_SECRET),
+            "csp_nonce": getattr(request.state, "csp_nonce", ""),
+            "cf_analytics_token": config.CF_ANALYTICS_TOKEN if re.fullmatch(r"[0-9a-f]{20,64}", config.CF_ANALYTICS_TOKEN) else ""}
 
 
 def seo_context(request):
@@ -32,12 +41,14 @@ def seo_context(request):
 
 templates = Jinja2Templates(
     directory=str(BASE_DIR / "app" / "templates"),
-    context_processors=[identity_context, seo_context],
+    context_processors=[identity_context, seo_context, display_context],
 )
 
 
 def grouped(value):
     """Thousands separators: ranking columns are read as magnitudes."""
+    if isinstance(value, str) and not value.isdigit():
+        return value  # already formatted, e.g. an average rating
     try:
         return f"{int(value):,}".replace(",", ".")
     except (TypeError, ValueError):
@@ -54,4 +65,5 @@ from app.urls import chapter_path, novel_path  # noqa: E402
 templates.env.globals["novel_url"] = novel_path
 templates.env.globals["chapter_url"] = chapter_path
 templates.env.filters["grouped"] = grouped
+templates.env.filters["chapter_body"] = chapter_body
 templates.env.filters["genre"] = genre

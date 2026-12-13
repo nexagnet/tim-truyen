@@ -4,20 +4,22 @@ import json
 import logging
 from typing import Optional
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, FileResponse, Response, RedirectResponse
 from xml.sax.saxutils import escape as xml_escape
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, desc
 from sqlalchemy.orm import load_only
 from app import config
-from app.auth import require_admin, keyed_hash, utcnow
+from app.auth import check_origin, require_admin, require_user, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
-from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, Interaction
+from app import comment_guard, legal, turnstile
+from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelDailyView, NovelRating
 from app import catalog
 from app.search import semantic
 from app.search.jev import JevClient, JevError
-from app.schemas import (CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
+from app.schemas import (CommentReport as CommentReportRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
 from app.translator import translation_manager
@@ -52,7 +54,22 @@ def xml_document(root: str, entries: list[tuple[str, Optional[datetime.datetime]
     return Response(body, media_type="application/xml", headers={"Cache-Control": SITEMAP_CACHE})
 
 
-@router.get("/robots.txt", include_in_schema=False)
+def legal_page_view(page: str):
+    async def view(request: Request):
+        title, sections = legal.PAGES[page]
+        email = config.CONTACT_EMAIL or "(địa chỉ email liên hệ chưa được cấu hình)"
+        fill = lambda text: text.replace("{site}", config.SITE_NAME).replace("{email}", email)  # noqa: E731
+        return templates.TemplateResponse(request=request, name="legal.html", context={
+            "title": title, "sections": [(fill(heading), fill(body)) for heading, body in sections]})
+    return view
+
+
+# One explicit route per page (never a catch-all "/{page}", which would shadow every route added after it).
+for _slug in legal.PAGES:
+    router.add_api_route(f"/{_slug}", legal_page_view(_slug), methods=["GET"], response_class=HTMLResponse, include_in_schema=False)
+
+
+@router.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots_txt(request: Request):
     body = "\n".join([
         "User-agent: *",
@@ -67,16 +84,25 @@ async def robots_txt(request: Request):
     return Response(body, media_type="text/plain", headers={"Cache-Control": SITEMAP_CACHE})
 
 
-@router.get("/sitemap.xml", include_in_schema=False)
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     ids = (await db.execute(
         select(Novel.id).where(Novel.translated_chapters > 0).order_by(Novel.id).limit(MAX_SITEMAP_URLS - 1))).scalars().all()
-    entries = [(f"{base}/sitemap/novels.xml", None)] + [(f"{base}/sitemap/novel/{i}.xml", None) for i in ids]
+    entries = [(f"{base}/sitemap/pages.xml", None), (f"{base}/sitemap/novels.xml", None)] + [(f"{base}/sitemap/novel/{i}.xml", None) for i in ids]
     return xml_document("sitemapindex", entries, "sitemap")
 
 
-@router.get("/sitemap/novels.xml", include_in_schema=False)
+@router.api_route("/sitemap/pages.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def sitemap_pages(request: Request):
+    """Pages that exist whether or not anything is translated yet, so the index is never an empty shell."""
+    base = site_base(request)
+    paths = ["/", "/the-loai", "/bang-xep-hang"] + [f"/the-loai/{slug}" for slug, *_ in catalog.GENRES] \
+        + [f"/{slug}" for slug in legal.ORDER]
+    return xml_document("urlset", [(base + path, None) for path in paths], "url")
+
+
+@router.api_route("/sitemap/novels.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
     base = site_base(request)
     rows = (await db.execute(
@@ -85,7 +111,7 @@ async def sitemap_novels(request: Request, db: AsyncSession = Depends(get_db)):
     return xml_document("urlset", [(base + novel_path(row), row.updated_at) for row in rows], "url")
 
 
-@router.get("/sitemap/novel/{novel_id}.xml", include_in_schema=False)
+@router.api_route("/sitemap/novel/{novel_id}.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     novel = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi).where(Novel.id == novel_id))).first()
     if novel is None:
@@ -179,10 +205,10 @@ async def novel_detail_view(ref: str, request: Request, page: int = Query(1, ge=
     chapters = chapters_res.scalars().all()
 
     comments_res = await db.execute(
-        select(Comment).where(Comment.novel_id == novel_id).order_by(desc(Comment.created_at)).limit(50)
+        select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(50)
     )
     comments = comments_res.scalars().all()
-    await count_interaction(db, request, Novel, novel_id, "view_count", daily=True)
+    await record_view(db, request, novel_id)
 
     return templates.TemplateResponse(
         request=request,
@@ -235,9 +261,10 @@ async def chapter_reader_view(ref: str, chapter_index: int, request: Request, db
     # most-visited page of a reading site.
 
     comments_res = await db.execute(
-        select(Comment).where(Comment.novel_id == novel_id, Comment.chapter_index == chapter_index).order_by(desc(Comment.created_at)).limit(30)
+        select(Comment).where(Comment.novel_id == novel_id, Comment.chapter_index == chapter_index, Comment.hidden.is_(False)).order_by(desc(Comment.created_at)).limit(30)
     )
     comments = comments_res.scalars().all()
+    await record_view(db, request, novel_id)
 
     return templates.TemplateResponse(
         request=request,
@@ -312,8 +339,10 @@ async def request_translation_endpoint(novel_id: int, request: Request, db: Asyn
 
 
 @router.get("/api/novels/{novel_id}/comments")
-async def get_comments_endpoint(novel_id: int, chapter_index: Optional[int] = None, db: AsyncSession = Depends(get_db)):
-    query = select(Comment).where(Comment.novel_id == novel_id)
+async def get_comments_endpoint(novel_id: int, response: Response, chapter_index: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+    # Comments change by the minute; the CDN must not keep an old list.
+    response.headers["Cache-Control"] = "no-store"
+    query = select(Comment).where(Comment.novel_id == novel_id, Comment.hidden.is_(False))
     if chapter_index is not None:
         query = query.where(Comment.chapter_index == chapter_index)
     query = query.order_by(desc(Comment.created_at)).limit(50)
@@ -328,26 +357,81 @@ async def get_comments_endpoint(novel_id: int, chapter_index: Optional[int] = No
             "content": c.content,
             "likes": c.likes,
             "created_at": c.created_at.strftime("%H:%M %d/%m/%Y"),
-            "chapter_index": c.chapter_index
+            "chapter_index": c.chapter_index,
+            "parent_id": c.parent_id,
+            "is_guest": c.user_id is None and c.user_name != DELETED_NAME,
         }
         for c in comments
     ]
 
 
+@router.post("/api/csp-report", include_in_schema=False)
+async def csp_report(request: Request):
+    """Receives Content-Security-Policy-Report-Only violations; logged, never stored."""
+    if request.app.state.rate_limiter.allow(f"csp:{request.state.actor_key}", 30, 60):
+        try:
+            report = (await request.json()).get("csp-report", {})
+            logger.warning("CSP report: %s blocked=%s page=%s", str(report.get("violated-directive", ""))[:80],
+                           str(report.get("blocked-uri", ""))[:120], str(report.get("document-uri", ""))[:120])
+        except (ValueError, AttributeError):
+            pass
+    return Response(status_code=204)
+
+
+DELETED_NAME = "Người dùng đã xoá"
+COMMENT_LIMITS = ((3, 60), (20, 3600))  # (comments, seconds) per visitor
+DUPLICATE_WINDOW = datetime.timedelta(minutes=10)
+
+
 @router.post("/api/novels/{novel_id}/comments")
-async def post_comment_endpoint(novel_id: int, payload: CommentCreate, db: AsyncSession = Depends(get_db)):
+async def post_comment_endpoint(novel_id: int, payload: CommentCreate, request: Request, db: AsyncSession = Depends(get_db)):
     if await db.get(Novel, novel_id) is None:
         raise HTTPException(404, "Không tìm thấy truyện.")
     if payload.chapter_index is not None:
         chapter = await db.scalar(select(Chapter.id).where(Chapter.novel_id == novel_id, Chapter.chapter_index == payload.chapter_index))
         if chapter is None:
             raise HTTPException(404, "Không tìm thấy chương.")
-    content = payload.content.strip()
+    content = comment_guard.clean_text(payload.content)
     if not content:
         raise HTTPException(status_code=400, detail="Nội dung bình luận không được để trống.")
+    actor = request.state.actor_key
 
-    name = payload.user_name.strip() or "Đạo Hữu Vô Danh"
-    avatar = payload.user_avatar or "🧙‍♂️"
+    if payload.website.strip():
+        # A person never sees the honeypot field. Answer like a success so the bot learns nothing.
+        return {"status": "success", "id": 0, "user_name": payload.user_name, "user_avatar": payload.user_avatar,
+                "content": content, "likes": 0, "created_at": "Vừa xong", "chapter_index": payload.chapter_index}
+    for index, (limit, seconds) in enumerate(COMMENT_LIMITS):
+        if not request.app.state.rate_limiter.allow(f"comment{index}:{actor}", limit, seconds):
+            raise HTTPException(429, "Bạn bình luận quá nhanh. Vui lòng chờ một lát rồi thử lại.",
+                                headers={"Retry-After": str(seconds)})
+    if not await turnstile.verify(payload.turnstile_token, request.state.actor_ip):
+        raise HTTPException(400, "Không xác minh được bạn là người thật. Vui lòng tải lại trang và thử lại.")
+    if comment_guard.too_many_links(content):
+        raise HTTPException(400, "Bình luận chứa quá nhiều đường dẫn.")
+
+    # A signed-in reader's comments carry the account's name, so nobody can post as someone else.
+    reader = getattr(request.state, "current_user", None)
+    if reader is not None:
+        name, avatar = reader.display_name or reader.username, reader.avatar or payload.user_avatar
+    else:
+        name = comment_guard.clean_name(payload.user_name) or "Đạo Hữu Vô Danh"
+        avatar = payload.user_avatar or "🧙‍♂️"
+        if comment_guard.is_reserved_name(name, config.ADMIN_USERNAME):
+            raise HTTPException(400, "Tên này dành riêng cho ban quản trị. Vui lòng chọn tên khác.")
+
+    parent_id = None
+    if payload.parent_id is not None:
+        parent = await db.get(Comment, payload.parent_id)
+        if (parent is None or parent.hidden or parent.novel_id != novel_id or parent.parent_id is not None
+                or parent.chapter_index != payload.chapter_index):
+            raise HTTPException(404, "Không tìm thấy bình luận để trả lời.")
+        parent_id = parent.id
+
+    since = datetime.datetime.utcnow() - DUPLICATE_WINDOW
+    repeated = await db.scalar(select(Comment.id).where(
+        Comment.actor_key == actor, Comment.content == content, Comment.created_at >= since).limit(1))
+    if repeated is not None:
+        raise HTTPException(409, "Bạn vừa gửi đúng bình luận này rồi.")
 
     comment = Comment(
         novel_id=novel_id,
@@ -356,6 +440,9 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, db: Async
         user_avatar=avatar,
         content=content,
         likes=0,
+        actor_key=actor,
+        user_id=reader.id if reader is not None else None,
+        parent_id=parent_id,
         created_at=datetime.datetime.utcnow()
     )
     db.add(comment)
@@ -370,20 +457,63 @@ async def post_comment_endpoint(novel_id: int, payload: CommentCreate, db: Async
         "content": comment.content,
         "likes": comment.likes,
         "created_at": "Vừa xong",
-        "chapter_index": comment.chapter_index
+        "chapter_index": comment.chapter_index,
+        "parent_id": comment.parent_id,
+        "is_guest": reader is None,
     }
+
+
+@router.post("/api/comments/{comment_id}/report")
+async def report_comment_endpoint(comment_id: int, payload: CommentReportRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """A reader flags a comment for the admin. One report per visitor per comment; nothing is hidden automatically."""
+    comment = await db.get(Comment, comment_id)
+    if comment is None or comment.hidden:
+        raise HTTPException(404, "Bình luận không tồn tại.")
+    if not request.app.state.rate_limiter.allow(f"report:{request.state.actor_key}", 10, 3600):
+        raise HTTPException(429, "Bạn báo cáo quá nhiều. Vui lòng thử lại sau.")
+    inserted = await db.execute(dialect_insert(CommentReport).values(
+        comment_id=comment_id, actor_key=request.state.actor_key, reason=comment_guard.clean_text(payload.reason)[:100] or None,
+        created_at=datetime.datetime.utcnow()).on_conflict_do_nothing(index_elements=["comment_id", "actor_key"]))
+    await db.commit()
+    return {"status": "success", "new": bool(inserted.rowcount)}
 
 
 @router.post("/api/comments/{comment_id}/like")
 async def like_comment_endpoint(comment_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     res = await db.execute(select(Comment).where(Comment.id == comment_id))
     comment = res.scalar_one_or_none()
-    if not comment:
+    if not comment or comment.hidden:
         raise HTTPException(status_code=404, detail="Bình luận không tồn tại.")
 
     await count_interaction(db, request, Comment, comment_id, "likes", daily=False)
     await db.refresh(comment)
     return {"status": "success", "likes": comment.likes}
+
+
+class RatingRequest(BaseModel):
+    stars: int = Field(..., ge=1, le=5)
+
+
+@router.post("/api/novels/{novel_id}/rating")
+async def rate_novel_endpoint(novel_id: int, payload: RatingRequest, request: Request,
+                              user=Depends(require_user), db: AsyncSession = Depends(get_db)):
+    """One rating per reader account; sending another changes it. Totals are kept on the novel."""
+    check_origin(request)
+    if await db.get(Novel, novel_id) is None:
+        raise HTTPException(404, "Không tìm thấy truyện.")
+    previous = await db.get(NovelRating, (novel_id, user.id))
+    if previous is None:
+        db.add(NovelRating(novel_id=novel_id, user_id=user.id, stars=payload.stars))
+        delta_sum, delta_count = payload.stars, 1
+    else:
+        delta_sum, delta_count = payload.stars - previous.stars, 0
+        previous.stars = payload.stars
+    await db.execute(update(Novel).where(Novel.id == novel_id).values(
+        rating_sum=Novel.rating_sum + delta_sum, rating_count=Novel.rating_count + delta_count))
+    await db.commit()
+    novel = await db.scalar(select(Novel).where(Novel.id == novel_id).execution_options(populate_existing=True))
+    return {"status": "success", "stars": payload.stars, "rating_sum": novel.rating_sum, "rating_count": novel.rating_count,
+            "average": round(novel.rating_sum / novel.rating_count, 2) if novel.rating_count else None}
 
 
 @router.get("/api/novels/{novel_id}/download")
@@ -399,6 +529,8 @@ async def download_novel_endpoint(
         raise HTTPException(422, "Định dạng không hợp lệ.")
     if start and end and end < start:
         raise HTTPException(422, "Dải chương không hợp lệ.")
+    if lang == "raw" and not config.SHOW_RAW_TEXT:
+        raise HTTPException(422, "Chỉ có thể tải bản dịch tiếng Việt.")
     if not request.app.state.rate_limiter.allow(f"download:{request.state.actor_key}", 5, 60):
         raise HTTPException(429, "Vui lòng chờ trước khi tải thêm.")
     novel = await db.get(Novel, novel_id)
@@ -435,6 +567,17 @@ async def count_interaction(db, request, model, entity_id, field, daily):
     if inserted.rowcount:
         await db.execute(update(model).where(model.id == entity_id).values({field: func.coalesce(getattr(model, field), 0) + 1}))
     await db.commit()
+    return bool(inserted.rowcount)
+
+
+async def record_view(db, request, novel_id):
+    """Count a reader once per novel per day, in the total and in the per-day table behind the 7/30-day charts."""
+    if await count_interaction(db, request, Novel, novel_id, "view_count", daily=True):
+        today = utcnow().date()
+        statement = dialect_insert(NovelDailyView).values(novel_id=novel_id, day=today, views=1)
+        await db.execute(statement.on_conflict_do_update(index_elements=["novel_id", "day"],
+                                                         set_={"views": NovelDailyView.views + 1}))
+        await db.commit()
 
 
 # --- Library: rankings, search, genres --------------------------------------
@@ -458,17 +601,74 @@ def library_context(**extra):
             "idea_search_enabled": bool(config.JEV_API_KEY), **extra}
 
 
+# --- Progressive web app ------------------------------------------------------
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+async def web_manifest():
+    return JSONResponse({
+        "name": "Truyện Dịch Việt", "short_name": "Truyện Việt", "lang": "vi", "dir": "ltr",
+        "description": "Đọc tiểu thuyết Trung Quốc dịch sang tiếng Việt.",
+        "start_url": "/?source=pwa", "scope": "/", "display": "standalone",
+        "background_color": "#020617", "theme_color": "#022c22",
+        "icons": [
+            {"src": "/static/images/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/images/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/images/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@router.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    # Served from the root so it can control every page; revalidated each time so a new version rolls out.
+    return FileResponse(config.BASE_DIR / "app" / "static" / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@router.get("/offline", response_class=HTMLResponse, include_in_schema=False)
+async def offline_page(request: Request):
+    return templates.TemplateResponse(request=request, name="offline.html", context={})
+
+
+@router.get("/tu-truyen", response_class=HTMLResponse)
+async def shelf_view(request: Request):
+    """The reader's shelf. The page is a shell: the lists come from this device's history and favourites."""
+    response = templates.TemplateResponse(request=request, name="shelf.html", context=library_context())
+    return response
+
+
+@router.get("/api/library/lookup")
+async def library_lookup(response: Response, ids: str = Query("", max_length=800), db: AsyncSession = Depends(get_db)):
+    """Public facts the shelf needs for up to 100 novels: title, progress, link. No per-reader data."""
+    response.headers["Cache-Control"] = "no-store"
+    wanted = []
+    for part in ids.split(","):
+        if part.strip().isdigit() and 0 < int(part) <= 2_147_483_647 and int(part) not in wanted:
+            wanted.append(int(part))
+    wanted = wanted[:100]
+    if not wanted:
+        return {}
+    rows = (await db.execute(select(Novel.id, Novel.title, Novel.title_vi, Novel.cover_url, Novel.total_chapters,
+                                    Novel.translated_chapters).where(Novel.id.in_(wanted)))).all()
+    return {str(row.id): {"title": row.title_vi or row.title, "cover": row.cover_url or "", "total": row.total_chapters or 0,
+                          "translated": row.translated_chapters or 0, "path": novel_path(row)} for row in rows}
+
+
 @router.get("/bang-xep-hang", response_class=HTMLResponse)
 async def rankings_view(request: Request, board: str = Query("viet"), sort: str = Query(""),
                         page: int = Query(1, ge=1, le=200), db: AsyncSession = Depends(get_db)):
     board = board if board in ("viet", "trung") else "viet"
     chosen, label, query = catalog.ranked_query(board, sort)
     novels, total = await paginate(db, query, page)
+    window_totals = {}
+    if chosen in catalog.WINDOWS and novels:
+        views = catalog.window_views(catalog.WINDOWS[chosen])
+        rows = await db.execute(select(views.c.novel_id, views.c.total).where(views.c.novel_id.in_([n.id for n in novels])))
+        window_totals = {row.novel_id: int(row.total) for row in rows}
     # The source counters are a snapshot; show the reader how old they are.
     captured = await db.scalar(select(func.max(Novel.source_stats_at))) if board == "trung" else None
     return templates.TemplateResponse(request=request, name="rankings.html", context=library_context(
         novels=novels, total=total, page=page, page_size=PAGE_SIZE,
-        board=board, sort=chosen, sort_label=label, captured_at=captured,
+        board=board, sort=chosen, sort_label=label, captured_at=captured, window_totals=window_totals,
         vi_orderings=catalog.VI_ORDERINGS, cn_orderings=catalog.CN_ORDERINGS))
 
 
@@ -541,15 +741,25 @@ async def genre_index_view(request: Request, db: AsyncSession = Depends(get_db))
 
 @router.get("/the-loai/{slug}", response_class=HTMLResponse)
 async def genre_view(request: Request, slug: str, page: int = Query(1, ge=1, le=200),
-                     db: AsyncSession = Depends(get_db)):
+                     status: str = Query("", max_length=20), sort: str = Query("", max_length=20),
+                     translated: int = Query(0, ge=0, le=1), db: AsyncSession = Depends(get_db)):
     genre = catalog.BY_SLUG.get(slug)
     if genre is None:
         raise HTTPException(status_code=404, detail="Không có thể loại này.")
-    query = (select(Novel).where(Novel.category == slug)
-             .order_by(desc(Novel.view_count), desc(Novel.updated_at), Novel.id))
+    status = status if status in catalog.STATUS_LABELS else ""
+    sort = sort if sort in catalog.GENRE_SORTS else "doc-nhieu"
+    query = select(Novel).where(Novel.category == slug)
+    if status:
+        query = query.where(Novel.source_status == status)
+    if translated:
+        query = query.where(Novel.translated_chapters > 0)
+    query = query.order_by(*catalog.GENRE_SORTS[sort][1], Novel.id)
     novels, total = await paginate(db, query, page)
+    options = "".join(f"&{key}={value}" for key, value in (("status", status), ("sort", sort if sort != "doc-nhieu" else ""),
+                                                          ("translated", translated or "")) if value)
     return templates.TemplateResponse(request=request, name="genre.html", context=library_context(
-        novels=novels, total=total, page=page, page_size=PAGE_SIZE, genre=genre))
+        novels=novels, total=total, page=page, page_size=PAGE_SIZE, genre=genre,
+        status=status, sort=sort, translated=translated, sorts=catalog.GENRE_SORTS, filter_query=options))
 
 
 @router.get("/api/novels/search")

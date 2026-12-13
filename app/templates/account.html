@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% set robots_noindex = true %}
+{% block title %}Tài khoản - Truyện Dịch Việt{% endblock %}
+{% block content %}
+<div class="container mx-auto max-w-2xl px-4 py-10 space-y-6">
+    <h1 class="text-3xl font-black text-white font-heading">Tài khoản</h1>
+    {% if not account %}
+    <p class="text-slate-300">Bạn chưa đăng nhập. Bấm vào biểu tượng người dùng ở đầu trang để đăng nhập hoặc đăng ký.</p>
+    {% else %}
+    <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-3">
+        <h2 class="font-bold text-slate-100">Hồ sơ</h2>
+        <p class="text-xs text-slate-400">Tên đăng nhập: <span class="font-mono text-slate-200">{{ account.username }}</span></p>
+        <form id="profileForm" class="space-y-3">
+            <input id="profileName" value="{{ account.display_name }}" required maxlength="100" class="input input-bordered w-full bg-slate-900 border-slate-700 text-slate-100 rounded-2xl" />
+            <select id="profileAvatar" class="select select-bordered bg-slate-900 border-slate-700 text-slate-100 rounded-2xl">
+                {% for icon in avatars %}<option value="{{ icon }}" {{ 'selected' if icon == account.avatar }}>{{ icon }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm rounded-2xl">Lưu hồ sơ</button>
+        </form>
+    </section>
+
+    <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-3">
+        <h2 class="font-bold text-slate-100">Email</h2>
+        <p class="text-xs text-slate-400">
+            {% if account.email %}{{ account.email }} — {% if account.email_verified %}đã xác minh{% else %}chưa xác minh{% endif %}{% else %}Chưa có email. Thêm email để lấy lại mật khẩu khi quên.{% endif %}
+        </p>
+        <form id="emailForm" class="flex gap-2">
+            <input type="email" id="emailInput" required maxlength="254" autocomplete="email" placeholder="email@ví-dụ.com" class="input input-bordered flex-1 bg-slate-900 border-slate-700 text-slate-100 rounded-2xl" />
+            <button type="submit" class="btn btn-sm btn-primary rounded-2xl">{% if account.email %}Đổi email{% else %}Thêm email{% endif %}</button>
+        </form>
+        {% if not mail_enabled %}<p class="text-[11px] text-slate-500">Website chưa bật gửi thư nên chưa thể xác minh email.</p>{% endif %}
+    </section>
+
+    <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-2">
+        <h2 class="font-bold text-slate-100">Thư báo chương mới</h2>
+        <p class="text-xs text-slate-400">Mỗi tuần một thư liệt kê chương mới đã dịch của các truyện bạn yêu thích. Cần email đã xác minh.</p>
+        <label class="flex items-center gap-2 text-sm text-slate-200">
+            <input type="checkbox" id="digestToggle" class="checkbox checkbox-sm" {{ 'checked' if account.digest }} /> Gửi thư báo chương mới hàng tuần
+        </label>
+    </section>
+
+    {% if google_enabled %}
+    <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-3">
+        <h2 class="font-bold text-slate-100">Đăng nhập bằng Google</h2>
+        {% if account.google %}<p class="text-xs text-emerald-300">Tài khoản này đã liên kết với Google.</p>
+        {% else %}<a href="/dang-nhap/google?link=1" class="btn btn-sm rounded-2xl">Liên kết Google</a>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="glass-card p-5 rounded-3xl border border-slate-800 space-y-3">
+        <h2 class="font-bold text-slate-100">{% if account.has_password %}Đổi mật khẩu{% else %}Đặt mật khẩu{% endif %}</h2>
+        <form id="passwordForm" class="space-y-3">
+            {% if account.has_password %}<input type="password" id="currentPassword" required maxlength="128" autocomplete="current-password" placeholder="Mật khẩu hiện tại" class="input input-bordered w-full bg-slate-900 border-slate-700 text-slate-100 rounded-2xl" />{% endif %}
+            <input type="password" id="newPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" class="input input-bordered w-full bg-slate-900 border-slate-700 text-slate-100 rounded-2xl" />
+            <button type="submit" class="btn btn-primary btn-sm rounded-2xl">Lưu mật khẩu</button>
+        </form>
+        <button type="button" id="logoutAll" class="btn btn-ghost btn-sm rounded-2xl">Đăng xuất mọi thiết bị</button>
+    </section>
+
+    <section class="glass-card p-5 rounded-3xl border border-rose-900/60 space-y-3">
+        <h2 class="font-bold text-rose-300">Xoá tài khoản</h2>
+        <p class="text-xs text-slate-400">Xoá luôn tủ truyện và lịch sử đọc đã đồng bộ. Bình luận cũ được giữ lại và hiện tên "Người dùng đã xoá". Không thể hoàn tác.</p>
+        <form id="deleteForm" class="flex gap-2">
+            {% if account.has_password %}
+            <input type="password" id="deletePassword" required maxlength="128" autocomplete="current-password" placeholder="Nhập mật khẩu để xác nhận" class="input input-bordered flex-1 bg-slate-900 border-slate-700 text-slate-100 rounded-2xl" />
+            {% else %}
+            <input type="text" id="deleteConfirm" required maxlength="100" placeholder="Gõ tên đăng nhập ({{ account.username }}) để xác nhận" class="input input-bordered flex-1 bg-slate-900 border-slate-700 text-slate-100 rounded-2xl" />
+            {% endif %}
+            <button type="submit" class="btn btn-sm bg-rose-600 hover:bg-rose-500 text-white border-none rounded-2xl">Xoá tài khoản</button>
+        </form>
+    </section>
+    <p id="accountResult" class="text-sm text-emerald-300" role="status"></p>
+    {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{% if account %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    const result = document.getElementById('accountResult');
+    async function call(method, url, body) {
+        const res = await fetch(url, {method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Không thực hiện được.');
+        return data;
+    }
+    function bind(id, work, done) {
+        const form = document.getElementById(id);
+        if (!form) return;
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try { await work(); result.className = 'text-sm text-emerald-300'; result.textContent = done; }
+            catch (error) { result.className = 'text-sm text-rose-300'; result.textContent = error.message; }
+        });
+    }
+    bind('profileForm', () => call('POST', '/api/user/profile', {display_name: document.getElementById('profileName').value, avatar: document.getElementById('profileAvatar').value}), 'Đã lưu hồ sơ.');
+    bind('emailForm', async () => { await call('POST', '/api/user/email', {email: document.getElementById('emailInput').value}); }, 'Đã lưu email. Nếu website bật gửi thư, hãy kiểm tra hộp thư để xác minh.');
+    bind('passwordForm', () => call('POST', '/api/user/password/change', {current_password: (document.getElementById('currentPassword') || {}).value || '', new_password: document.getElementById('newPassword').value}), 'Đã đổi mật khẩu; các thiết bị khác đã bị đăng xuất.');
+    bind('deleteForm', async () => {
+        await call('DELETE', '/api/user', {password: (document.getElementById('deletePassword') || {}).value || '', confirm_username: (document.getElementById('deleteConfirm') || {}).value || ''});
+        window.location.assign('/');
+    }, 'Đã xoá tài khoản.');
+    document.getElementById('digestToggle').addEventListener('change', async (event) => {
+        try { await call('POST', '/api/user/digest', {enabled: event.target.checked}); result.className = 'text-sm text-emerald-300'; result.textContent = 'Đã lưu cài đặt thư báo.'; }
+        catch (error) { event.target.checked = !event.target.checked; result.className = 'text-sm text-rose-300'; result.textContent = error.message; }
+    });
+    document.getElementById('logoutAll').addEventListener('click', async () => {
+        try { await call('POST', '/api/user/logout-all'); window.location.assign('/'); }
+        catch (error) { result.textContent = error.message; }
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

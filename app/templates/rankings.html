@@ -56,7 +56,9 @@
         {% if board == 'trung' %}
             {% set value = novel.source_recommends if sort == 'de-cu' else (novel.source_monthly_recommends if sort == 'thang' else (novel.source_favorites if sort == 'cat-giu' else novel.source_word_count)) %}
         {% else %}
+            {% if sort in ['7-ngay', '30-ngay'] %}{% set value = window_totals.get(novel.id, 0) %}{% elif sort == 'danh-gia' %}{% set value = ((novel.rating_sum / novel.rating_count) | round(1)) ~ ' ★ (' ~ novel.rating_count ~ ')' %}{% else %}
             {% set value = novel.view_count if sort == 'doc-nhieu' else (novel.favorite_count if sort == 'yeu-thich' else (novel.request_count if sort == 'yeu-cau' else novel.translated_chapters)) %}
+            {% endif %}
         {% endif %}
         {# `with` puts these in the include's context; a loop-level `set` does not. #}
         {% with rank = (page - 1) * page_size + loop.index, metric = value, metric_label = sort_label %}

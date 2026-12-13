@@ -21,13 +21,16 @@ def integer(name: str, default: int, minimum: int = 1, maximum: int = 1_000_000_
 APP_ENV = os.getenv("APP_ENV", "development")
 APIKEY_DEEPSEEK = os.getenv("APIKEY_DEEPSEEK", "")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 DEEPSEEK_MAX_TOKENS = integer("DEEPSEEK_MAX_TOKENS", 8192, 256, 32768)
 MAX_CONCURRENT_TRANSLATIONS = integer("MAX_CONCURRENT_TRANSLATIONS", 3, 1, 5)
 REQUEST_TIMEOUT = integer("REQUEST_TIMEOUT", 90, 5, 600)
 TRANSLATION_DAILY_TOKEN_LIMIT = integer("TRANSLATION_DAILY_TOKEN_LIMIT", 100_000, 0)
-DEEPSEEK_INPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_INPUT_USD_PER_MILLION", "0.44"))
-DEEPSEEK_OUTPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_OUTPUT_USD_PER_MILLION", "1.32"))
+# deepseek-flash list prices (cache miss, USD per million tokens; api-docs.deepseek.com/quick_start/pricing).
+# Peak hours (01-04 and 06-10 UTC, Mon-Fri) cost 0.30 / 1.20 and everything else half of that. Estimates and
+# spending caps use the peak rate so they never under-count.
+DEEPSEEK_INPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_INPUT_USD_PER_MILLION", "0.30"))
+DEEPSEEK_OUTPUT_USD_PER_MILLION = float(os.getenv("DEEPSEEK_OUTPUT_USD_PER_MILLION", "1.20"))
 # Idea search ("I only remember the plot"). Jev (TypeSafe) ranks cards that
 # DeepSeek wrote once at ingest; with no key the feature stays off.
 JEV_API_KEY = os.getenv("JEV_API_KEY", "")
@@ -38,6 +41,28 @@ JEV_INPUT_USD_PER_MILLION = float(os.getenv("JEV_INPUT_USD_PER_MILLION", "0.042"
 # One Jev `choice` question accepts 1..255 options; keep room for the "none" option.
 IDEA_SEARCH_MAX_OPTIONS = integer("IDEA_SEARCH_MAX_OPTIONS", 200, 10, 250)
 IDEA_SEARCH_DAILY_LIMIT = integer("IDEA_SEARCH_DAILY_LIMIT", 2000, 0)
+# The Chinese original is copied from the source site. It stays out of the public
+# pages and downloads unless the operator opts in (e.g. for a private deployment).
+SITE_NAME = os.getenv("SITE_NAME", "Truyện Dịch Việt").strip()
+# Shown on the Contact, DMCA and Privacy pages. Empty = those pages say the address is not set up yet.
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip()
+# Optional integrations; each is off until its variable is set.
+TURNSTILE_SITEKEY = os.getenv("TURNSTILE_SITEKEY", "").strip()
+TURNSTILE_SECRET = os.getenv("TURNSTILE_SECRET", "").strip()
+# Email (password reset, address verification). Resend or Brevo free tier; neither set = feature off.
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+MAIL_FROM = os.getenv("MAIL_FROM", "").strip()  # e.g. "Truyện Dịch Việt <no-reply@your-domain>"
+# Sign in with Google (OAuth 2.0). Off unless both are set. The redirect URI to register at Google is
+# {SITE_URL}/dang-nhap/google/callback unless GOOGLE_REDIRECT_URI overrides it.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+# Base32 secret for the admin's second step (python -m app.totp new). Empty = login by password alone.
+ADMIN_TOTP_SECRET = os.getenv("ADMIN_TOTP_SECRET", "").strip().replace(" ", "")
+# "off", "report-only" (log violations, block nothing) or "enforce" (see docs/SECURITY_HEADERS.md).
+CSP_MODE = os.getenv("CSP_MODE", "off").strip().lower()
+SHOW_RAW_TEXT = os.getenv("SHOW_RAW_TEXT", "0").strip().lower() in ("1", "true", "yes")
 MAX_EXPORT_CHAPTERS = integer("MAX_EXPORT_CHAPTERS", 500, 1, 2000)
 EXPORT_TTL_HOURS = integer("EXPORT_TTL_HOURS", 24, 1, 168)
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "")
@@ -64,6 +89,14 @@ TRUST_CLOUDFLARE = os.getenv("TRUST_CLOUDFLARE", "0").strip().lower() in ("1", "
 CLOUDFLARE_ORIGIN_SECRET = os.getenv("CLOUDFLARE_ORIGIN_SECRET", "")
 # How long a shared cache (Cloudflare) may keep an anonymous public page. 0 turns it off.
 PUBLIC_CACHE_SECONDS = integer("PUBLIC_CACHE_SECONDS", 300, 0, 86400)
+# Translated chapter text almost never changes, so its pages may stay cached longer
+# (this also spares the free Render instance). Cached hits do not reach the app, so
+# the daily reader count only sees one visit per cache window.
+CHAPTER_CACHE_SECONDS = integer("CHAPTER_CACHE_SECONDS", 3600, 0, 604800)
+# Optional monitoring. Both are off unless set.
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+SENTRY_TRACES_RATE = float(os.getenv("SENTRY_TRACES_RATE", "0") or 0)
+CF_ANALYTICS_TOKEN = os.getenv("CF_ANALYTICS_TOKEN", "").strip()
 
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))).resolve()
 EXPORT_DIR = DATA_DIR / "exports"

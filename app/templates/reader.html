@@ -65,12 +65,14 @@
                 {% endif %}
             </div>
 
+            {% if show_raw_text %}
             <!-- Mode Switcher -->
             <div class="join bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/80 shadow-sm">
                 <button onclick="setViewMode('vi')" id="btnModeVi" class="btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3">Tiếng Việt</button>
                 <button onclick="setViewMode('bilingual')" id="btnModeBilingual" class="btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3">Song Ngữ</button>
                 <button onclick="setViewMode('raw')" id="btnModeRaw" class="btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3">Bản Gốc</button>
             </div>
+            {% endif %}
 
             <!-- Right Actions: Mời Trà mini + Typography Settings Dropdown -->
             <div class="flex items-center gap-1.5">
@@ -174,7 +176,7 @@
         <div id="notTranslatedBanner" class="p-5 bg-amber-950/80 border border-amber-500/40 rounded-2xl mb-6 space-y-3 text-center">
             <div class="flex items-center justify-center gap-2 text-amber-300 font-bold text-sm">
                 <i data-lucide="alert-circle" class="w-5 h-5"></i>
-                <span>Chương này đang hiển thị bản gốc (Raw tiếng Trung)</span>
+                <span>Chương này chưa có bản dịch</span>
             </div>
             <p class="text-xs text-amber-200/80 max-w-md mx-auto">
                 Chương chưa được dịch hoặc đang trong hàng đợi. Bạn có thể gửi yêu cầu để quản trị viên ưu tiên dịch.
@@ -190,13 +192,13 @@
             <!-- 1. Pure Vietnamese Mode -->
             <div id="viewModeVi">
                 {% if chapter.content_vi %}
-                    {% for paragraph in chapter.content_vi.split('
+                    {% for paragraph in (chapter|chapter_body).split('
 ') %}
                         {% if paragraph.strip() %}
                         <p class="reading-paragraph">{{ paragraph.strip() }}</p>
                         {% endif %}
                     {% endfor %}
-                {% elif chapter.content_raw %}
+                {% elif show_raw_text and chapter.content_raw %}
                     {% for paragraph in chapter.content_raw.split('
 ') %}
                         {% if paragraph.strip() %}
@@ -204,14 +206,15 @@
                         {% endif %}
                     {% endfor %}
                 {% else %}
-                    <p class="text-center py-12 opacity-50 italic">Nội dung chương đang được cập nhật...</p>
+                    <p class="text-center py-12 opacity-50 italic">Chương này chưa có bản dịch. Hãy bấm "Yêu cầu dịch chương" để quản trị viên ưu tiên dịch.</p>
                 {% endif %}
             </div>
 
+            {% if show_raw_text %}
             <!-- 2. Bilingual Mode (Song ngữ từng đoạn) -->
             <div id="viewModeBilingual" class="hidden space-y-6">
                 {% if chapter.content_vi and chapter.content_raw %}
-                    {% set vi_paras = chapter.content_vi.split('
+                    {% set vi_paras = (chapter|chapter_body).split('
 ') %}
                     {% set raw_paras = chapter.content_raw.split('
 ') %}
@@ -243,6 +246,7 @@
                     <p class="text-center py-8 opacity-50 italic">Không tìm thấy bản gốc tiếng Trung.</p>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
 
         <!-- End of Chapter Tea Tribute Box (Quán Trà Đạo Hữu - Cuốn Hút & Tri Ân) -->
@@ -258,7 +262,7 @@
                     Quán Trà Đạo Hữu • Tiếp Sức Dịch Giả
                 </h3>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                    Đạo hữu vừa đọc xong <strong class="text-amber-400 font-mono">Chương {{ chapter.chapter_index }}</strong>. Nếu thấy bản dịch mượt mà và cuốn hút, hãy mời dịch giả một chén trà ấm nóng để tiếp thêm linh lực dịch bão chương nhé!
+                    Đạo hữu vừa đọc xong <strong class="text-amber-400 font-mono">Chương {{ chapter.chapter_index }}</strong>. {% if chapter.status == 'completed' %}Nếu thấy bản dịch mượt mà và cuốn hút{% else %}Nếu thấy bộ truyện đáng đọc{% endif %}, hãy mời dịch giả một chén trà ấm nóng để tiếp thêm linh lực dịch bão chương nhé!
                 </p>
             </div>
 
@@ -356,6 +360,8 @@
                 <span class="text-xs text-slate-400 self-center">🧙‍♂️</span>
             </div>
 
+            <div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><label>Website <input type="text" id="chapCommentWebsite" name="website" tabindex="-1" autocomplete="off" /></label></div>
+            {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
             <textarea id="chapCommentContent" required placeholder="Cảm nghĩ của đạo hữu về tình tiết chương này..." class="textarea textarea-bordered text-xs rounded-2xl bg-slate-800 border-slate-700 text-slate-200 w-full min-h-[75px] resize-none focus:border-emerald-500 focus:outline-none"></textarea>
 
             <div class="modal-action border-t border-slate-800 pt-3">
@@ -442,7 +448,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
     const NOVEL_ID = {{ novel.id }};
     const NOVEL_URL = {{ novel_url(novel)|tojson }};
     const CURRENT_CHAP_INDEX = {{ chapter.chapter_index }};
@@ -563,24 +569,29 @@
         applyPreferences();
     }
 
+    const RAW_ENABLED = {{ 'true' if show_raw_text else 'false' }};
+
     function setViewMode(mode, save = true) {
+        if (!RAW_ENABLED) mode = 'vi';
         document.getElementById('viewModeVi').classList.add('hidden');
-        document.getElementById('viewModeBilingual').classList.add('hidden');
-        document.getElementById('viewModeRaw').classList.add('hidden');
+        document.getElementById('viewModeBilingual')?.classList.add('hidden');
+        document.getElementById('viewModeRaw')?.classList.add('hidden');
 
         ['btnModeVi', 'btnModeBilingual', 'btnModeRaw'].forEach(id => {
             const btn = document.getElementById(id);
+            if (!btn) return;
             btn.className = 'btn btn-xs join-item btn-ghost text-slate-400 hover:text-white rounded-lg text-xs px-2.5 sm:px-3';
         });
 
         if (mode === 'vi') {
             document.getElementById('viewModeVi').classList.remove('hidden');
-            document.getElementById('btnModeVi').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
+            const viButton = document.getElementById('btnModeVi');
+            if (viButton) viButton.className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
         } else if (mode === 'bilingual') {
-            document.getElementById('viewModeBilingual').classList.remove('hidden');
+            document.getElementById('viewModeBilingual')?.classList.remove('hidden');
             document.getElementById('btnModeBilingual').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
         } else if (mode === 'raw') {
-            document.getElementById('viewModeRaw').classList.remove('hidden');
+            document.getElementById('viewModeRaw')?.classList.remove('hidden');
             document.getElementById('btnModeRaw').className = 'btn btn-xs join-item bg-emerald-500 text-white border-none rounded-lg text-xs font-bold px-2.5 sm:px-3';
         }
 
@@ -1021,18 +1032,30 @@
             const res = await fetch('/api/novels/{{ novel.id }}/comments', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX })
+                body: JSON.stringify({ user_name: name, user_avatar: avatar, content: content, chapter_index: CURRENT_CHAP_INDEX, website: document.getElementById('chapCommentWebsite').value, turnstile_token: document.querySelector('#postChapCommentForm [name="cf-turnstile-response"]')?.value || '' })
             });
             if (res.ok) {
                 showToast('Đã gửi bình luận!', 'success');
                 document.getElementById('chap_comment_modal').close();
                 document.getElementById('chapCommentContent').value = '';
             } else {
-                showToast('Không thể gửi bình luận', 'error');
+                const problem = await res.json().catch(() => ({}));
+                showToast(typeof problem.detail === 'string' ? problem.detail : 'Không thể gửi bình luận', 'error');
             }
         }
     }
 
+
+    // Offline reading: ask the service worker to keep the next five chapters (never on a data-saver connection).
+    function prefetchNextChapters() {
+        const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (!worker || (navigator.connection && navigator.connection.saveData)) return;
+        const base = {{ novel_url(novel)|tojson }};
+        const last = {{ novel.total_chapters or 0 }};
+        const urls = [];
+        for (let index = CURRENT_CHAP_INDEX + 1; index <= Math.min(last, CURRENT_CHAP_INDEX + 5); index++) urls.push(base + '/chuong-' + index);
+        if (urls.length) worker.postMessage({ type: 'prefetch', urls });
+    }
 
     // Init on page load
     document.addEventListener('DOMContentLoaded', () => {
@@ -1041,6 +1064,7 @@
         applyZenMode(getZenModePref());
         // Tải danh sách chương qua API ngay từ đầu
         fetchNovelChapters();
+        prefetchNextChapters();
         // Ghi nhận tiến độ đọc
         if (typeof updateReadingProgress === 'function') {
             updateReadingProgress(NOVEL_ID, {{ (novel.title_vi or novel.title)|tojson }}, CURRENT_CHAP_INDEX, {{ (chapter.chapter_title_vi or chapter.chapter_title_raw)|tojson }});

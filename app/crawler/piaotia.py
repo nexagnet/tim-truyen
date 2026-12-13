@@ -3,6 +3,8 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
+from app.chapter_text import is_ad_line
+
 from .base import BaseCrawler
 from .security import MAX_CATALOG_CHAPTERS, canonical_url, same_source_url
 
@@ -46,6 +48,28 @@ class PiaotiaCrawler(BaseCrawler):
         root = f"https://{parsed.netloc}"
         return f"{root}/bookinfo/{first}/{second}.html", f"{root}/html/{first}/{second}/index.html"
 
+    @staticmethod
+    def _author(soup) -> str:
+        """The author line of this novel's own info cell.
+
+        An outer layout cell also holds the author lines of every related book on
+        the page, so its first match can belong to another work: cells that
+        contain other cells are tried last.
+        """
+        skip = ("书名", "类别", "状态", "字数")
+
+        def find(tags) -> str:
+            for tag in tags:
+                text = tag.get_text(" ", strip=True).replace("\xa0", " ")
+                match = re.search(r"作\s*者[：:\s]*([^\s]+)", text)
+                if match and match.group(1) not in skip:
+                    return match.group(1).strip()
+            return ""
+
+        cells = soup.find_all("td")
+        return (find(cell for cell in cells if not cell.find(["td", "table"]))
+                or find(cells) or find(soup.find_all(["span", "div", "p"])))
+
     async def get_novel_info(self, url: str) -> dict:
         info_url, catalog_url = self._normalize_url(url)
         soup = BeautifulSoup(await self.fetch_html(info_url), "html.parser")
@@ -53,20 +77,7 @@ class PiaotiaCrawler(BaseCrawler):
         title = re.split(r"最新章节|_", heading.get_text(strip=True))[0] if heading else ""
         if not title:
             raise ValueError("Không tìm thấy tiêu đề truyện tại nguồn.")
-        author = ""
-        for tag in soup.find_all("td"):
-            text = tag.get_text(" ", strip=True).replace("\xa0", " ")
-            match = re.search(r"作\s*者[：:\s]*([^\s]+)", text)
-            if match and match.group(1) not in ("书名", "类别", "状态", "字数"):
-                author = match.group(1).strip()
-                break
-        if not author:
-            for tag in soup.find_all(["span", "div", "p"]):
-                text = tag.get_text(" ", strip=True).replace("\xa0", " ")
-                match = re.search(r"作\s*者[：:\s]*([^\s]+)", text)
-                if match and match.group(1) not in ("书名", "类别", "状态", "字数"):
-                    author = match.group(1).strip()
-                    break
+        author = self._author(soup)
 
         description = ""
         for tag in soup.find_all("td"):
@@ -142,7 +153,7 @@ class PiaotiaCrawler(BaseCrawler):
         for tag in body.find_all(["script", "style", "table", "a"]):
             tag.decompose()
         lines = [line.strip() for line in body.get_text("\n").splitlines() if line.strip()]
-        content = "\n\n".join(line for line in lines if not any(
+        content = "\n\n".join(line for line in lines if not is_ad_line(line) and not any(
             word in line for word in ("上一章", "下一章", "返回目录", "加入书签", "推荐本书", "飘天文学")))
         if not content:
             raise ValueError("Không tìm thấy nội dung chương (content).")
