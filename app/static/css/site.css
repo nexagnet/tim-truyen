@@ -594,3 +594,118 @@ a.tt-lk-link-main:hover { border-color: oklch(var(--p) / .5); }
     font-size: .72rem; font-weight: 800; background: oklch(var(--p) / .14); color: oklch(var(--p)); }
 .tt-lk-home { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
 .tt-lk-home-text { flex: 1 1 16rem; min-width: 0; }
+
+/* ===================================================================================
+   Giao diện "tìm truyện qua video" (13/12/2026): trang chủ, ô dán link, bộ công cụ tìm,
+   hàng bìa truyện AI viết, vị trí quảng cáo. Cùng bảng màu bốn chủ đề; không thêm màu mới.
+   =================================================================================== */
+
+.tt-nav-primary { color: oklch(var(--p)); background: oklch(var(--p) / .1); }
+.tt-nav-primary:hover { background: oklch(var(--p) / .18); color: oklch(var(--p)); }
+.tt-nav-primary[aria-current="page"] { background: oklch(var(--p) / .2); }
+
+/* Nút giữa của thanh dưới trên điện thoại: việc chính của web là dán link. */
+.tt-bottom-nav .tt-bottom-main { color: oklch(var(--bc) / .75); }
+.tt-bottom-fab {
+    display: grid; place-items: center; width: 3.1rem; height: 3.1rem; margin-top: -1.1rem; border-radius: 1.1rem;
+    background: var(--tt-brand); color: #03140d; box-shadow: 0 10px 22px -8px oklch(var(--p) / .75);
+    border: 3px solid oklch(var(--b1));
+}
+.tt-bottom-nav .tt-bottom-fab svg { width: 1.4rem; height: 1.4rem; }
+.tt-bottom-nav .tt-bottom-main[aria-current="page"] { color: oklch(var(--p)); }
+
+/* ---------- Mở đầu trang: tiêu đề, ô dán link, ba bước ---------- */
+.tt-home-hero {
+    position: relative; overflow: hidden; isolation: isolate; text-align: center;
+    padding: 1.75rem 1.1rem 1.4rem; border-radius: 1.5rem;
+    background: oklch(var(--b2)); border: 1px solid oklch(var(--bc) / .08);
+}
+.tt-home-hero::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(60% 80% at 100% 0%, oklch(var(--s) / .18), transparent 60%),
+                radial-gradient(60% 80% at 0% 100%, oklch(var(--p) / .2), transparent 60%);
+}
+.tt-home-eyebrow { display: inline-flex; align-items: center; gap: .4rem; color: oklch(var(--p)); }
+.tt-home-title { font-weight: 800; letter-spacing: -.025em; line-height: 1.12; font-size: clamp(1.75rem, 5.2vw, 3rem); margin-top: .6rem; text-wrap: balance; }
+.tt-home-lead { margin: .75rem auto 0; max-width: 34rem; font-size: .95rem; color: oklch(var(--bc) / .72); text-wrap: balance; }
+@media (min-width: 640px) {
+    .tt-home-hero { padding: 2.75rem 2rem 2rem; }
+    .tt-home-lead { font-size: 1.05rem; }
+}
+@media (min-width: 1024px) { .tt-home-hero { padding: 3.5rem 2rem 2.25rem; } }
+
+.tt-paste { display: flex; flex-direction: column; gap: .6rem; margin: 1.4rem auto 0; max-width: 40rem; }
+.tt-paste-field { position: relative; flex: 1; min-width: 0; }
+.tt-paste-field input {
+    width: 100%; height: 3.5rem; padding: 0 1rem 0 2.9rem; font-size: 1rem; border-radius: 1rem;
+    background: oklch(var(--b1)); color: oklch(var(--bc)); border: 1.5px solid oklch(var(--bc) / .14);
+    box-shadow: 0 10px 30px -18px rgb(0 0 0 / .6);
+}
+.tt-paste-field input::placeholder { color: oklch(var(--bc) / .45); }
+.tt-paste-field input:focus { outline: none; border-color: oklch(var(--p) / .8); box-shadow: 0 0 0 4px oklch(var(--p) / .16); }
+.tt-paste-icon { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); width: 1.25rem; height: 1.25rem; color: oklch(var(--bc) / .45); pointer-events: none; }
+.tt-paste-go { height: 3.5rem; border-radius: 1rem; font-size: 1rem; gap: .5rem; box-shadow: 0 12px 26px -12px oklch(var(--p) / .8); }
+@media (min-width: 640px) { .tt-paste { flex-direction: row; } .tt-paste-go { padding: 0 1.6rem; } }
+.tt-lk-form.tt-paste { margin-left: 0; margin-right: 0; max-width: 42rem; }
+.tt-lk-head { max-width: 42rem; }
+.tt-lk-head .tt-home-lead { margin-left: 0; }
+.tt-lk-head .tt-home-title { font-size: clamp(1.6rem, 4.4vw, 2.4rem); }
+
+.tt-home-hint { margin-top: .7rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .8rem; font-size: .78rem; color: oklch(var(--bc) / .55); }
+.tt-lk .tt-home-hint { justify-content: flex-start; margin-top: -.25rem; }
+.tt-paste-clip {
+    display: inline-flex; align-items: center; gap: .35rem; height: 1.9rem; padding: 0 .75rem; border-radius: 999px;
+    font-weight: 600; color: oklch(var(--p)); background: oklch(var(--p) / .1); border: 1px solid oklch(var(--p) / .35);
+}
+.tt-paste-clip:hover { background: oklch(var(--p) / .18); }
+.tt-paste-clip[hidden] { display: none; }
+
+.tt-steps { list-style: none; margin: 1.4rem auto 0; padding: 0; display: grid; gap: .5rem; max-width: 44rem; text-align: left; font-size: .85rem; color: oklch(var(--bc) / .72); }
+.tt-steps li { display: flex; align-items: center; gap: .65rem; padding: .55rem .75rem; border-radius: .85rem; background: oklch(var(--b1) / .55); border: 1px solid oklch(var(--bc) / .06); }
+.tt-steps b { color: oklch(var(--bc)); font-weight: 700; }
+.tt-step-n {
+    flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px;
+    font-size: .75rem; font-weight: 800; background: oklch(var(--p) / .16); color: oklch(var(--p));
+}
+@media (min-width: 768px) { .tt-steps { grid-template-columns: repeat(3, 1fr); gap: .75rem; } .tt-steps li { align-items: flex-start; } }
+.tt-steps-card { margin-left: 0; max-width: none; }
+.tt-steps-card li { background: oklch(var(--b2)); }
+
+/* ---------- Công cụ tìm khác ---------- */
+.tt-tools { display: grid; gap: .75rem; }
+@media (min-width: 768px) { .tt-tools { grid-template-columns: 1fr 1fr; gap: 1rem; } }
+.tt-tool { display: flex; gap: .85rem; padding: 1rem; align-items: flex-start; }
+.tt-tool-icon { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .9rem; background: oklch(var(--p) / .14); color: oklch(var(--p)); }
+.tt-tool .tt-search input { background: oklch(var(--b1)); }
+
+/* ---------- Truyện AI viết: hàng bìa ---------- */
+.tt-poster-row {
+    display: flex; gap: .85rem; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; scroll-padding-inline: 1rem;
+    margin: 0 -1rem; padding: .25rem 1rem .5rem;
+}
+.tt-poster-row::-webkit-scrollbar { display: none; }
+.tt-poster-card { display: flex; flex-direction: column; gap: .5rem; flex: none; width: 8.4rem; scroll-snap-align: start; min-width: 0; }
+.tt-poster-card .tt-cover { width: 100%; transition: transform .25s var(--tt-ease), box-shadow .25s var(--tt-ease); }
+.tt-poster-card:hover .tt-cover { transform: translateY(-3px); box-shadow: 0 16px 30px -12px oklch(var(--p) / .5); }
+.tt-poster-title { font-weight: 700; font-size: .88rem; line-height: 1.3; }
+.tt-poster-card:hover .tt-poster-title { color: oklch(var(--p)); }
+.tt-poster-meta { font-size: .72rem; color: oklch(var(--bc) / .55); }
+@media (min-width: 768px) {
+    .tt-poster-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); gap: 1.1rem; overflow: visible; margin: 0; padding: 0; }
+    .tt-poster-card { width: auto; }
+}
+
+/* ---------- Tìm theo ý tưởng ---------- */
+.tt-idea { display: grid; gap: .9rem; padding: 1rem; max-width: 42rem; }
+@media (min-width: 640px) { .tt-idea { padding: 1.25rem; } }
+
+/* ---------- Quảng cáo (docs/ADS.md) ----------
+   Mỗi vị trí giữ sẵn chiều cao nên quảng cáo nạp xong không đẩy nội dung. Không có gì được in khi tắt,
+   nên các quy tắc này chẳng tốn gì lúc chưa bật. Khối không có quảng cáo thì ẩn hẳn. */
+.tt-ad { position: relative; width: 100%; max-width: 970px; margin: 0 auto; overflow: hidden; contain: layout paint; border-radius: .9rem; }
+.tt-ad[hidden] { display: none; }
+.tt-ad-label { display: block; margin-bottom: .2rem; font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: oklch(var(--bc) / .4); }
+.tt-ad ins { min-height: 100px; }
+.tt-ad-inline ins { min-height: 250px; }
+@media (min-width: 768px) { .tt-ad ins { min-height: 90px; } .tt-ad-inline ins { min-height: 120px; } }
+.tt-ad:has(ins[data-ad-status="unfilled"]) { display: none; }

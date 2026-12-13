@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Truyện AI viết - Tìm Truyện{% endblock %}
+{% block ad_top %}
+{% from "_ads.html" import ad_slot with context %}
+<div class="mx-auto w-full max-w-6xl xl:max-w-7xl px-4 xl:px-6 pt-4 empty:hidden">{{ ad_slot('top') }}</div>
+{% endblock %}
+
+{% block content %}
+{% from "_ads.html" import ad_slot with context %}
+<div class="space-y-8">
+    <header class="space-y-2 max-w-2xl">
+        <h1 class="tt-h1 flex items-center gap-2.5"><i data-lucide="bot" class="w-7 h-7 text-primary"></i> Truyện AI viết</h1>
+        <p class="text-sm sm:text-base tt-muted">Những bộ truyện do AI tự sáng tác riêng cho Tìm Truyện. Đọc ngay trên web, chỉnh cỡ chữ và màu nền theo ý bạn, miễn phí.</p>
+    </header>
+
+    {% if featured is defined and featured %}
+    {# Featured stories: every one has Vietnamese chapters, picked in the route (featured_novels). #}
+    <section class="tt-feature{% if featured | length < 3 %} is-solo{% endif %}" data-feature aria-roledescription="carousel" aria-label="Truyện nổi bật">
+        <div class="tt-feature-stage">
+            {% for item in featured %}
+            {% set novel = item.novel %}
+            {% set title = novel.title_vi or novel.title %}
+            {% set cover = novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' %}
+            <article class="tt-feature-slide{% if loop.first %} is-active{% endif %}" id="featureSlide{{ loop.index }}" data-feature-slide
+                     aria-roledescription="slide" aria-label="{{ loop.index }} / {{ featured | length }}: {{ title }}"{% if not loop.first %} hidden{% endif %}>
+                <div class="tt-feature-bg" aria-hidden="true">
+                    <img src="{{ cover }}" data-fallback="{{ '/covers/default/' ~ novel.id ~ '.svg' if novel.cover_url else 'hide' }}" alt="" referrerpolicy="no-referrer"{% if not loop.first %} loading="lazy"{% endif %}>
+                </div>
+                <div class="tt-feature-body">
+                    <a href="{{ novel_url(novel) }}" class="tt-feature-cover tt-cover" tabindex="-1" aria-hidden="true">
+                        <img src="{{ cover }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" referrerpolicy="no-referrer"{% if not loop.first %} loading="lazy"{% endif %}>
+                    </a>
+                    <div class="tt-feature-head">
+                        <p class="tt-feature-kicker">
+                            <span class="tt-feature-badge"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Truyện AI viết</span>
+                            <span class="tt-feature-facts">{% if item.genre %}{{ item.genre }} · {% endif %}{{ 'Hoàn thành' if novel.source_status == 'completed' else 'Đang ra' }}</span>
+                        </p>
+                        <h2 class="tt-feature-title"><a href="{{ novel_url(novel) }}">{{ title }}</a></h2>
+                        <p class="tt-feature-author">{{ novel.author or 'Chưa rõ tác giả' }}</p>
+                    </div>
+                    <p class="tt-feature-desc">
+                        {%- if novel.description_vi -%}
+                        {{ novel.description_vi }}
+                        {%- else -%}
+                        {{ item.genre or 'Truyện' }} đã có {{ novel.translated_chapters }} chương. Mở là đọc được ngay, chỉnh cỡ chữ và màu nền theo ý bạn.
+                        {%- endif -%}
+                    </p>
+                    <ul class="tt-feature-meta">
+                        <li><strong class="tt-num">{{ novel.translated_chapters }}</strong> chương</li>
+                        {% if novel.favorite_count %}<li><strong class="tt-num">{{ novel.favorite_count }}</strong> người lưu</li>{% endif %}
+                    </ul>
+                    <div class="tt-feature-actions">
+                        <a href="{{ chapter_url(novel, item.read_index) }}" class="btn btn-primary tt-feature-read" data-feature-read>
+                            <i data-lucide="book-open" class="w-4 h-4"></i> {{ 'Đọc ngay' if item.read_index == 1 else 'Đọc từ chương ' ~ item.read_index }}
+                        </a>
+                        <a href="{{ novel_url(novel) }}" class="btn tt-feature-more">Xem truyện</a>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+        {% if featured | length > 1 %}
+        <div class="tt-feature-rail">
+            <p class="tt-feature-rail-title">Truyện nổi bật</p>
+            <div class="tt-feature-tabs" role="tablist" aria-label="Chọn truyện nổi bật">
+                {% for item in featured %}
+                {% set novel = item.novel %}
+                <button type="button" role="tab" class="tt-feature-tab{% if loop.first %} is-active{% endif %}" data-feature-tab="{{ loop.index0 }}"
+                        aria-controls="featureSlide{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-label="{{ novel.title_vi or novel.title }}">
+                    <span class="tt-cover tt-feature-tab-cover" aria-hidden="true">
+                        <img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" loading="lazy" referrerpolicy="no-referrer">
+                    </span>
+                    <span class="tt-feature-tab-text" aria-hidden="true">
+                        <span class="tt-feature-tab-name">{{ novel.title_vi or novel.title }}</span>
+                        <span class="tt-feature-tab-sub tt-num">{{ novel.translated_chapters }} chương</span>
+                    </span>
+                    <span class="tt-feature-prog" aria-hidden="true"><span></span></span>
+                </button>
+                {% endfor %}
+            </div>
+            <div class="tt-feature-arrows">
+                <button type="button" class="tt-icon-btn" data-feature-step="-1" aria-label="Truyện trước"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                <button type="button" class="tt-icon-btn" data-feature-step="1" aria-label="Truyện sau"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if genres is defined and genres %}
+    <nav class="tt-genre-band" aria-label="Thể loại">
+        <span class="tt-genre-band-label">Thể loại</span>
+        <div class="tt-scroll-x tt-genre-band-list">
+            {% for genre in genres %}
+            <a href="/the-loai/{{ genre[0] }}?translated=1" class="tt-chip">{{ genre[3] }}</a>
+            {% endfor %}
+        </div>
+    </nav>
+    {% endif %}
+
+    <section class="space-y-4" aria-labelledby="aiListHeading">
+        <h2 id="aiListHeading" class="tt-h2">Tất cả truyện <span class="tt-faint tt-num font-semibold text-sm">({{ total | grouped }})</span></h2>
+        {% if novels %}
+        <div class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3">
+            {% for novel in novels %}
+            {% include "_novel_card.html" %}
+            {% if loop.index == 6 %}<div class="lg:col-span-2 xl:col-span-3 empty:hidden">{{ ad_slot('inline') }}</div>{% endif %}
+            {% endfor %}
+        </div>
+        {% include "_pagination.html" with context %}
+        {% else %}
+        <div class="tt-card tt-empty">
+            <i data-lucide="pen-line" class="w-9 h-9 mx-auto tt-faint"></i>
+            <p class="font-semibold mt-3">Truyện đầu tiên đang được viết</p>
+            <p class="text-sm tt-muted">Truyện AI viết xong sẽ được đăng ở đây. Trong lúc chờ, bạn thử <a href="/tim-qua-video" class="tt-link font-semibold">tìm truyện qua video</a>.</p>
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block ad_bottom %}
+{% from "_ads.html" import ad_slot with context %}
+<div class="mx-auto w-full max-w-6xl xl:max-w-7xl px-4 xl:px-6 mt-10">{{ ad_slot('bottom') }}</div>
+{% endblock %}

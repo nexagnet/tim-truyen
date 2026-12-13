@@ -226,7 +226,7 @@ async def test_page_without_key_explains_instead_of_calling(client, db, monkeypa
     monkeypatch.setattr(config, "JEV_API_KEY", "")
     app.dependency_overrides[get_jev] = lambda: JevClient(api_key="")
     assert "chưa được bật" in (await client.get("/tim-theo-y-tuong", params={"q": "x"})).text
-    assert "tim-theo-y-tuong" not in (await client.get("/tim-kiem")).text
+    assert "Chỉ nhớ lờ mờ nội dung?" not in (await client.get("/tim-kiem")).text
 
 
 async def test_page_survives_jev_outage(client, db, jev_override):

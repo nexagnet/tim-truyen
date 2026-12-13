@@ -11,6 +11,7 @@ from app.body_limit import MAX_BODY_BYTES
 from app.crawler.piaotia import PiaotiaCrawler
 from app.database import engine, migrate_comments
 from app.models import Comment, Novel
+from app.urls import novel_path
 
 pytestmark = pytest.mark.asyncio
 
@@ -254,9 +255,9 @@ async def test_download_button_needs_translated_chapters(client, sample_novel, d
     await db.commit()
     assert 'data-novel-action="download"' in (await client.get(f"/truyen/truyen-thu-{sample_novel.id}")).text
     assert 'data-novel-action="download"' not in (await client.get(f"/truyen/chua-dich-{untranslated.id}")).text
+    # The home page features only stories a reader can open now.
     home = (await client.get("/")).text
-    cards = BeautifulSoup(home, "html.parser").select('[data-novel-action="download"]')
-    assert {button["data-novel-id"] for button in cards} == {str(sample_novel.id)}
+    assert novel_path(sample_novel) in home and novel_path(untranslated) not in home
 
 
 async def test_author_comes_from_the_novels_own_cell(monkeypatch):

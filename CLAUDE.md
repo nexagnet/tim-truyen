@@ -53,6 +53,7 @@ docker compose logs -f worker
 | `app/lookup/`, `app/routes/lookup.py` | Tìm truyện qua video review: bảng `lookup_*`, chuẩn hóa link YouTube/TikTok, API tra cứu cho độc giả, bộ nạp kết quả radar, cầu nối PC (`python -m app.lookup.bridge`); xem `docs/TIM-TRUYEN-QUA-VIDEO.md` |
 | `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
+| `app/templates/_ads.html`, `docs/ADS.md` | Vị trí quảng cáo: tắt mặc định, bật bằng `ADS_ENABLED` + `ADSENSE_CLIENT`; chỉ đặt trên trang không dẫn link ngoài |
 | `app/delivery.py` | Nén gzip cho khách chưa đăng nhập, thời gian giữ `/static/*` (giảm băng thông 5 GB/tháng của Render) |
 | `app/view_counter.py` | Gom lượt xem trong RAM, ghi theo `VIEW_FLUSH_SECONDS` (đỡ đánh thức Neon); xem `docs/CHIU_TAI.md` |
 | `app/audio_tools.py`, `scripts/make_chapter_audio.py`, `scripts/audio_server.py`, `app/static/js/tts.js` | Nghe đọc truyện: audio VieNeu làm sẵn trên PC (mốc từng chữ), phát qua Cloudflare Tunnel, không qua Render/Neon; giọng thiết bị dự phòng; xem `docs/AUDIO.md` |

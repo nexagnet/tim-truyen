@@ -131,6 +131,17 @@ SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 SENTRY_TRACES_RATE = float(os.getenv("SENTRY_TRACES_RATE", "0") or 0)
 CF_ANALYTICS_TOKEN = os.getenv("CF_ANALYTICS_TOKEN", "").strip()
 
+# Quảng cáo (docs/ADS.md). Mặc định tắt. Chỉ bật khi có đủ mã nhà xuất bản AdSense hợp lệ; mã khối quảng cáo
+# từng vị trí để trống thì vị trí đó không hiện. Không nhúng script của mạng quảng cáo nào khi tắt.
+ADSENSE_CLIENT = os.getenv("ADSENSE_CLIENT", "").strip()
+ADS_ENABLED = (os.getenv("ADS_ENABLED", "0").strip().lower() in ("1", "true", "yes")
+               and re.fullmatch(r"ca-pub-\d{10,20}", ADSENSE_CLIENT) is not None)
+ADS_SLOTS = {name: value for name, value in (
+    ("inline", os.getenv("ADS_SLOT_INLINE", "").strip()),
+    ("top", os.getenv("ADS_SLOT_TOP", "").strip()),
+    ("bottom", os.getenv("ADS_SLOT_BOTTOM", "").strip()),
+) if re.fullmatch(r"\d{6,20}", value)}
+
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data"))).resolve()
 EXPORT_DIR = DATA_DIR / "exports"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
