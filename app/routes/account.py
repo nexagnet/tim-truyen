@@ -196,7 +196,7 @@ async def set_email(payload: EmailRequest, request: Request, background: Backgro
         token = None if verified else await issue_token(db, owner, "verify", email)
     if token and mailer.enabled():
         link = f"{site_base(request)}/xac-minh-email?token={token}"
-        background.add_task(mailer.send, email, "Xác minh email - Truyện Dịch Việt",
+        background.add_task(mailer.send, email, "Xác minh email - Tìm Truyện",
                             f"Bấm vào liên kết sau để xác minh email (hết hạn sau 30 phút):\n{link}\n\nNếu bạn không yêu cầu, hãy bỏ qua thư này.")
     return {"success": True, "verified": verified, "mail_sent": bool(token and mailer.enabled())}
 
@@ -238,7 +238,7 @@ async def forgot_password(payload: EmailRequest, request: Request, background: B
             return answer
         token = await issue_token(db, user, "reset", email)
     link = f"{site_base(request)}/dat-lai-mat-khau?token={token}"
-    background.add_task(mailer.send, email, "Đặt lại mật khẩu - Truyện Dịch Việt",
+    background.add_task(mailer.send, email, "Đặt lại mật khẩu - Tìm Truyện",
                         f"Bấm vào liên kết sau để đặt mật khẩu mới (dùng một lần, hết hạn sau 30 phút):\n{link}\n\n"
                         "Nếu bạn không yêu cầu, hãy bỏ qua thư này; mật khẩu của bạn không đổi.")
     return answer

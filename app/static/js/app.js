@@ -16,6 +16,21 @@ window.ui = Object.freeze({
             return '';
         }
     },
+    // A cover <img> that falls back to the generated default cover (see the error listener below),
+    // or that default cover when there is no source cover. Null when neither exists.
+    coverImage(value, novelId) {
+        const id = Number(novelId);
+        const fallback = Number.isSafeInteger(id) && id > 0 ? `/covers/default/${id}.svg` : '';
+        const source = this.safeImageURL(value || '');
+        if (!source && !fallback) return null;
+        const image = this.element('img');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.referrerPolicy = 'no-referrer';
+        if (source && fallback) image.dataset.fallback = fallback;
+        image.src = source || fallback;
+        return image;
+    },
     toastContents(toast, message, iconName, iconColor) {
         const icon = this.element('i', `w-4 h-4 flex-shrink-0 ${iconColor}`);
         icon.setAttribute('data-lucide', iconName);
@@ -27,6 +42,23 @@ window.ui = Object.freeze({
         toast.replaceChildren(icon, this.element('div', 'flex-1 leading-snug', message), close);
     },
 });
+
+// Covers hot-linked from the source are often refused (the source blocks other sites), which left a
+// broken-image icon on every card. A cover image swaps to its data-fallback once: the generated
+// default cover, or "hide" to drop the image. Without one, an image inside .tt-cover just goes away
+// and the coloured frame stays. Capture phase, because error events do not bubble; app.js loads in
+// <head>, so this is listening before the first <img> exists.
+window.addEventListener('error', (event) => {
+    const image = event.target;
+    if (!(image instanceof HTMLImageElement)) return;
+    const fallback = image.dataset.fallback;
+    if (fallback && fallback !== 'hide' && !image.dataset.fellBack) {
+        image.dataset.fellBack = '1';
+        image.src = fallback;
+    } else if (fallback || image.closest('.tt-cover')) {
+        image.remove();
+    }
+}, true);
 
 // Cookies stay HttpOnly; only the per-session CSRF value is exposed to page JS.
 (() => {
@@ -83,3 +115,67 @@ if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => { /* private mode or an unsupported browser: the site works without it */ });
     });
 }
+
+// Home page hero: rotates the featured stories ([data-feature]). Only classes and attributes
+// change; every slide is rendered by the server. The progress bar's own animation decides when to
+// move on, so the bar and the change always agree. No rotation when the reader prefers less motion.
+document.addEventListener('DOMContentLoaded', () => {
+    const root = document.querySelector('[data-feature]');
+    if (!root) return;
+    const slides = [...root.querySelectorAll('[data-feature-slide]')];
+    const tabs = [...root.querySelectorAll('[data-feature-tab]')];
+    if (slides.length < 2) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+
+    slides.forEach((slide, index) => {
+        slide.hidden = false;
+        if (index !== current) { slide.classList.add('is-off'); slide.inert = true; }
+    });
+
+    const show = (index) => {
+        current = (index + slides.length) % slides.length;
+        slides.forEach((slide, i) => {
+            const active = i === current;
+            slide.classList.toggle('is-active', active);
+            slide.classList.toggle('is-off', !active);
+            slide.inert = !active;
+        });
+        tabs.forEach((tab, i) => {
+            tab.classList.toggle('is-active', i === current);
+            tab.setAttribute('aria-selected', i === current ? 'true' : 'false');
+        });
+    };
+
+    const play = () => { if (!calm.matches) root.dataset.playing = ''; };
+    const pause = () => { root.dataset.paused = ''; };
+    const resume = () => { delete root.dataset.paused; };
+    play();
+    calm.addEventListener?.('change', () => { if (calm.matches) delete root.dataset.playing; else play(); });
+
+    root.addEventListener('animationend', (event) => {
+        if (event.animationName === 'tt-feature-prog' && event.target.closest('.tt-feature-tab.is-active')) show(current + 1);
+    });
+    root.addEventListener('click', (event) => {
+        const tab = event.target.closest('[data-feature-tab]');
+        const step = event.target.closest('[data-feature-step]');
+        if (tab) show(Number(tab.dataset.featureTab));
+        else if (step) show(current + Number(step.dataset.featureStep));
+        else return;
+        // A reader who picks a story wants to look at it: stop turning pages for them.
+        delete root.dataset.playing;
+    });
+    root.addEventListener('keydown', (event) => {
+        if (!event.target.closest('[data-feature-tab]')) return;
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        show(current + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1));
+        tabs[current]?.focus();
+        delete root.dataset.playing;
+    });
+    root.addEventListener('mouseenter', pause);
+    root.addEventListener('mouseleave', resume);
+    root.addEventListener('focusin', pause);
+    root.addEventListener('focusout', (event) => { if (!root.contains(event.relatedTarget)) resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else resume(); });
+});

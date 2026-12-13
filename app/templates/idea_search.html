@@ -30,7 +30,7 @@
         <p class="text-sm tt-muted">Truyện giống nhất ở trên cùng. Kết quả do AI gợi ý nên có thể sai.</p>
         {% endif %}
         {% if novels %}
-        <div class="grid gap-3 sm:gap-4 lg:grid-cols-2">
+        <div class="grid gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3">
             {% for novel in novels %}{% include "_novel_card.html" %}{% endfor %}
         </div>
         {% else %}

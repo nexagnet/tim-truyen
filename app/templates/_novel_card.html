@@ -5,15 +5,12 @@
 {% set total = novel.total_chapters or 0 %}
 {% set done = novel.translated_chapters or 0 %}
 {% set pct = (done / total * 100) if total > 0 else 0 %}
-<article class="tt-card tt-hover relative">
+<article class="tt-card tt-hover tt-lift relative">
     <a href="{{ novel_url(novel) }}" class="tt-novel">
         <span class="tt-cover">
             {% if rank %}<span class="tt-rank rounded-br-2xl {{ 'is-top' if rank <= 3 else '' }}">{{ rank }}</span>{% endif %}
-            {% if novel.cover_url %}
-            <img src="{{ novel.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">
-            {% else %}
-            <span class="tt-cover-fallback">{{ title[:40] }}</span>
-            {% endif %}
+            {# The source refuses hot-linked covers: app.js swaps a failed one for the generated cover. #}
+            <img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" loading="lazy" referrerpolicy="no-referrer">
         </span>
         <span class="min-w-0 flex-1 flex flex-col gap-1.5">
             <span class="tt-novel-title line-clamp-2">{{ title }}</span>

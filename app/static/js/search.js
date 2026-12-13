@@ -35,18 +35,9 @@
             link.href = typeof item.url === 'string' && item.url.startsWith('/truyen/')
                 ? item.url : `/novel/${encodeURIComponent(item.id)}`;
 
-            const cover = ui.safeImageURL(item.cover_url || '');
             const frame = ui.element('span', 'tt-cover w-10 shrink-0');
-            if (cover) {
-                const image = ui.element('img');
-                image.src = cover;
-                image.alt = '';
-                image.loading = 'lazy';
-                image.referrerPolicy = 'no-referrer';
-                frame.append(image);
-            } else {
-                frame.append(ui.element('span', 'tt-cover-fallback', String(item.title || '?').trim().charAt(0)));
-            }
+            const image = ui.coverImage(item.cover_url, item.id);
+            frame.append(image || ui.element('span', 'tt-cover-fallback', String(item.title || '?').trim().charAt(0)));
             link.append(frame);
 
             const body = ui.element('span', 'min-w-0 flex-1');

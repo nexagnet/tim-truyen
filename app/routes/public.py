@@ -206,6 +206,7 @@ async def index_view(request: Request, page: int = Query(1, ge=1, le=1000),
         func.coalesce(func.sum(Novel.translated_chapters), 0)).where(rights.listed()))).one()
     query = select(Novel).where(rights.listed()).order_by(Novel.request_count.desc(), Novel.updated_at.desc(), Novel.id)
     novels, novel_total = await paginate(db, query, page)
+    featured = await featured_novels(db) if page == 1 else []
 
     return templates.TemplateResponse(
         request=request,
@@ -222,8 +223,33 @@ async def index_view(request: Request, page: int = Query(1, ge=1, le=1000),
             "auto_updater_stats": auto_updater.last_sync_stats,
             "auto_updater_enabled": auto_updater.is_enabled,
             "genres": catalog.GENRES,
+            "featured": featured,
         }
     )
+
+
+FEATURED_LIMIT = 5
+
+
+async def featured_novels(db: AsyncSession) -> list[dict]:
+    """Stories for the home page hero: only ones a reader can open in Vietnamese right now.
+
+    Each entry carries the first chapter that has Vietnamese text, so "Đọc ngay" never
+    lands on a Chinese chapter, and the genre name, since the page avoids custom filters.
+    """
+    novels = (await db.execute(
+        select(Novel).where(rights.readable(), Novel.translated_chapters > 0)
+        .order_by(Novel.translated_chapters.desc(), Novel.request_count.desc(), Novel.id)
+        .limit(FEATURED_LIMIT))).scalars().all()
+    if not novels:
+        return []
+    first = dict((await db.execute(
+        select(Chapter.novel_id, func.min(Chapter.chapter_index))
+        .where(Chapter.novel_id.in_([novel.id for novel in novels]), *readable_chapter())
+        .group_by(Chapter.novel_id))).all())
+    return [{"novel": novel, "genre": catalog.BY_SLUG.get(novel.category or "", {}).get("name"),
+             "read_index": first[novel.id]}
+            for novel in novels if novel.id in first]
 
 
 def readable_chapter():

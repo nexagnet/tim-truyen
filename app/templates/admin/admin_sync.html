@@ -20,7 +20,7 @@
                 {% endfor %}
             </div>
         </fieldset>
-        <p class="a-help" style="margin-top:8px">Quét càng dày càng tốn tài nguyên máy chủ và dễ bị nguồn chặn. 30 phút là đủ cho truyện ra chương hằng ngày. Thay đổi ở đây có hiệu lực ngay nhưng chưa được lưu lại khi máy chủ khởi động lại.</p>
+        <p class="a-help" style="margin-top:8px">Quét càng dày càng tốn tài nguyên máy chủ và dễ bị nguồn chặn. 30 phút là đủ cho truyện ra chương hằng ngày. Lựa chọn được lưu lại, máy quét ở nhà dùng ngay ở lần kiểm tra kế tiếp.</p>
         <dl class="a-settings" style="margin:14px 0 0">
             <div><dt>Lần quét gần nhất</dt><dd class="mono">{{ last_sync_time or 'Chưa chạy' }}</dd></div>
             <div><dt>Lần quét tiếp theo</dt><dd class="mono">{{ next_sync_time or ('Đang tắt' if not auto_updater_enabled else 'Sau lần quét đầu') }}</dd></div>
@@ -36,14 +36,21 @@
     <div>
         <section class="a-card" aria-labelledby="settingsTitle">
             <h2 id="settingsTitle">Cài đặt dịch</h2>
-            <p class="a-help" style="margin-top:-6px">Đặt trong cấu hình máy chủ, không đổi ở đây được.</p>
+            <form id="limitsForm" class="a-limit" novalidate>
+                <label class="a-label" for="dailyTokenLimit">Hạn mức mỗi ngày (token)</label>
+                <div class="a-row">
+                    <input class="a-input mono" type="number" id="dailyTokenLimit" name="daily_token_limit" min="0" max="50000000" step="1000" inputmode="numeric" value="{{ token_limit }}" required>
+                    <button type="submit" class="a-btn primary"><i data-lucide="save" class="ico" aria-hidden="true"></i>Lưu</button>
+                </div>
+                <p class="a-help">Khoảng {{ (token_limit // est_tokens_per_chapter) | grouped }} chương mỗi ngày. Lưu trong cơ sở dữ liệu nên máy dịch ở nhà dùng ngay, không cần sửa cấu hình hay khởi động lại. Đặt 0 để dừng mọi việc dịch.</p>
+            </form>
             <dl class="a-settings">
                 <div><dt>Tự dịch chương mới khi đồng bộ</dt><dd><span class="a-tag {{ 'amber' if auto_translate_on_sync else '' }}">{{ 'Bật' if auto_translate_on_sync else 'Tắt' }}</span></dd></div>
-                <div><dt>Hạn mức mỗi ngày</dt><dd class="mono">{{ token_limit | grouped }} token</dd></div>
-                <div><dt>Mô hình</dt><dd><span class="mono">{{ deepseek_model }}</span><br><span class="faint">${{ price_in }} / ${{ price_out }} mỗi triệu token vào / ra</span></dd></div>
+                <div><dt>Mô hình</dt><dd><span class="mono">{{ deepseek_model }}</span><span class="faint a-sub">${{ price_in }} / ${{ price_out }} mỗi triệu token vào / ra</span></dd></div>
                 <div><dt>Số luồng tối đa</dt><dd class="mono">{{ max_concurrency }}</dd></div>
                 <div><dt>Nguồn được phép</dt><dd class="mono" style="overflow-wrap:anywhere">{{ allowed_hosts | join(', ') }}</dd></div>
             </dl>
+            <p class="a-help">Tự dịch luôn tắt để không tốn tiền ngoài ý muốn: việc dịch chỉ bắt đầu khi bạn bấm dịch. Mô hình, giá, số luồng và nguồn được phép thuộc cấu hình máy chủ vì đi cùng khóa DeepSeek và tường lửa nguồn.</p>
         </section>
         <section class="a-card" aria-labelledby="sessionTitle">
             <h2 id="sessionTitle">Phiên đăng nhập</h2>
@@ -99,6 +106,23 @@
             showToast(data.message, 'success');
         } catch (error) { showToast(error.message, 'error'); }
     }));
+    document.getElementById('limitsForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const input = document.getElementById('dailyTokenLimit'), value = Number(input.value);
+        if (!Number.isSafeInteger(value) || value < 0 || value > 50000000) {
+            showToast('Hạn mức phải là số nguyên từ 0 đến 50.000.000.', 'error');
+            input.focus();
+            return;
+        }
+        const button = event.currentTarget.querySelector('button');
+        adm.busy(button, true);
+        try {
+            const data = await adm.api('/api/admin/translation/limits', { json: { daily_token_limit: value } });
+            showToast(data.message, 'success');
+            setTimeout(() => location.reload(), 900);
+        } catch (error) { showToast(error.message, 'error'); }
+        adm.busy(button, false);
+    });
     document.getElementById('syncNow').addEventListener('click', async (event) => {
         const button = event.currentTarget, progress = document.getElementById('syncProgress');
         adm.busy(button, true);

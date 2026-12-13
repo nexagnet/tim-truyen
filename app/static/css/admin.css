@@ -26,7 +26,7 @@ body.adm { margin: 0; background: var(--a-bg); color: var(--a-text); font-family
 .a-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
 .a-side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px; padding: 20px 14px; background: var(--a-s1); border-right: 1px solid var(--a-line); overflow-y: auto; }
 .a-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 18px; }
-.a-logo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--a-jade-bg); color: var(--a-jade); font-weight: 700; font-size: 18px; border: 1px solid #1f5a44; }
+.a-logo { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; display: block; }
 .a-brand b { display: block; font-size: 14px; } .a-brand small { display: block; color: var(--a-muted); font-size: 12px; }
 .a-nav { display: flex; flex-direction: column; gap: 2px; }
 .a-nav a, .a-nav button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--a-muted); font: inherit; font-weight: 500; background: none; border: 0; cursor: pointer; width: 100%; text-align: left; }
@@ -80,6 +80,7 @@ body.adm { margin: 0; background: var(--a-bg); color: var(--a-text); font-family
 .a-list a.row-link { display: flex; align-items: center; gap: 12px; width: 100%; }
 .a-list a.row-link:hover .title { color: var(--a-jade); }
 .a-list .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-list .title, .a-list .sub { display: block; }
 .a-list .sub { color: var(--a-muted); font-size: 13px; }
 
 /* Buttons and fields */
@@ -160,7 +161,11 @@ body.adm { margin: 0; background: var(--a-bg); color: var(--a-text); font-family
 .a-option b { display: block; } .a-option small { color: var(--a-muted); }
 .a-settings > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--a-line); }
 .a-settings > div:first-child { border-top: 0; }
-.a-settings dt { font-weight: 500; } .a-settings dd { margin: 0; color: var(--a-muted); text-align: right; }
+.a-settings dt { font-weight: 500; flex-shrink: 0; } .a-settings dd { margin: 0; color: var(--a-muted); text-align: right; min-width: 0; }
+.a-sub { display: block; font-size: 12px; margin-top: 2px; }
+.a-limit { display: grid; gap: 6px; margin: 4px 0 12px; }
+.a-limit .a-row { flex-wrap: nowrap; align-items: stretch; }
+.a-limit .a-input { flex: 1; min-width: 0; }
 
 /* Dialogs and drawer */
 .adm dialog { border: 1px solid var(--a-line); border-radius: 12px; background: var(--a-s1); color: var(--a-text); padding: 0; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }

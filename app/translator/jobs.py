@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from sqlalchemy import delete, func, select, text, update
 
-from app import config
+from app import config, translation_settings
 from app.database import AsyncSessionLocal, dialect_insert
 from app.models import Chapter
 from app.translator.deepseek import PROMPT_VERSION
@@ -90,11 +90,13 @@ async def reserve_tokens(amount):
         raise ValueError("Token reservation must be positive")
     day = utcnow().date().isoformat()
     async with AsyncSessionLocal() as db:
+        # Read on every reservation, so a limit changed in the admin reaches a running worker.
+        limit = await translation_settings.daily_token_limit(db)
         await db.execute(dialect_insert(DailyTokenBudget).values(day=day, reserved_tokens=0)
                          .on_conflict_do_nothing(index_elements=["day"]))
         result = await db.execute(update(DailyTokenBudget).where(
             DailyTokenBudget.day == day,
-            DailyTokenBudget.reserved_tokens + amount <= config.TRANSLATION_DAILY_TOKEN_LIMIT
+            DailyTokenBudget.reserved_tokens + amount <= limit
         ).values(reserved_tokens=DailyTokenBudget.reserved_tokens + amount))
         await db.commit()
     if result.rowcount != 1:

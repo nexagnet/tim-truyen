@@ -85,4 +85,4 @@ def default_cover_svg(novel_id: int, title: str, subtitle: str | None = None) ->
             f'<rect width="{WIDTH}" height="{HEIGHT}" fill="url(#g)"/>'
             f'<rect x="14" y="14" width="{WIDTH - 28}" height="{HEIGHT - 28}" fill="none" stroke="#f8fafc" stroke-opacity=".25"/>'
             f'<g font-family="Be Vietnam Pro, Noto Sans SC, sans-serif">{text}'
-            f'<text x="150" y="{HEIGHT - 36}" font-size="13" text-anchor="middle" fill="#94a3b8">Truyện Dịch Việt</text></g></svg>')
+            f'<text x="150" y="{HEIGHT - 36}" font-size="13" text-anchor="middle" fill="#94a3b8">Tìm Truyện</text></g></svg>')

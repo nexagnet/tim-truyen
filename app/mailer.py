@@ -36,7 +36,7 @@ async def send(to: str, subject: str, text: str) -> bool:
             else:
                 name, address = _split_sender(config.MAIL_FROM)
                 response = await client.post("https://api.brevo.com/v3/smtp/email", json={
-                    "sender": {"name": name or "Truyện Dịch Việt", "email": address}, "to": [{"email": to}],
+                    "sender": {"name": name or "Tìm Truyện", "email": address}, "to": [{"email": to}],
                     "subject": subject, "textContent": text},
                     headers={"api-key": config.BREVO_API_KEY})
         ok = 200 <= response.status_code < 300

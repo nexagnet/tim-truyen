@@ -8,7 +8,7 @@ import re
 
 from sqlalchemy import select
 
-from app import config
+from app import config, rights
 from app.models import Novel
 
 MAX_SYNOPSIS_CHARS = 1500
@@ -32,7 +32,9 @@ def needs_vietnamese(novel) -> bool:
 
 
 async def candidates(db, limit: int | None = None) -> list:
-    novels = (await db.scalars(select(Novel).order_by(Novel.view_count.desc(), Novel.id))).all()
+    # Only stories shown in full: one hidden or limited for copyright gets no paid translation.
+    novels = (await db.scalars(select(Novel).where(rights.readable())
+                               .order_by(Novel.view_count.desc(), Novel.id))).all()
     chosen = [novel for novel in novels if needs_vietnamese(novel)]
     return chosen[:limit] if limit else chosen
 

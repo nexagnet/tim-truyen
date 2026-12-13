@@ -135,6 +135,10 @@
     <p class="hidden md:block text-center text-xs tt-faint mt-4">Phím tắt: ← → chuyển chương • M mục lục • S chỉnh chữ</p>
 </article>
 
+{# Wide screens: chapter arrows either side of the page (hidden below 1280px by site.css). #}
+{% if prev_chapter %}<a href="{{ chapter_url(novel, prev_chapter.chapter_index) }}" class="tt-side-arrow is-prev" aria-label="Chương trước" title="Chương trước (phím ←)"><i data-lucide="chevron-left"></i></a>{% endif %}
+{% if next_chapter %}<a href="{{ chapter_url(novel, next_chapter.chapter_index) }}" class="tt-side-arrow is-next" aria-label="Chương sau" title="Chương sau (phím →)"><i data-lucide="chevron-right"></i></a>{% endif %}
+
 <nav class="tt-reader-bar tt-reader-bottom" aria-label="Điều khiển đọc">
     <div class="mx-auto max-w-xl h-[var(--tt-bottom-h)] px-2 grid grid-cols-4 items-center text-xs">
         {% if prev_chapter %}

@@ -58,7 +58,7 @@ IDEA_SEARCH_MAX_OPTIONS = integer("IDEA_SEARCH_MAX_OPTIONS", 200, 10, 250)
 IDEA_SEARCH_DAILY_LIMIT = integer("IDEA_SEARCH_DAILY_LIMIT", 2000, 0)
 # The Chinese original is copied from the source site. It stays out of the public
 # pages and downloads unless the operator opts in (e.g. for a private deployment).
-SITE_NAME = os.getenv("SITE_NAME", "Truyện Dịch Việt").strip()
+SITE_NAME = os.getenv("SITE_NAME", "Tìm Truyện").strip()
 # Shown on the Contact, DMCA and Privacy pages. Empty = those pages say the address is not set up yet.
 CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "").strip()
 # Optional integrations; each is off until its variable is set.
@@ -67,7 +67,7 @@ TURNSTILE_SECRET = os.getenv("TURNSTILE_SECRET", "").strip()
 # Email (password reset, address verification). Resend or Brevo free tier; neither set = feature off.
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
-MAIL_FROM = os.getenv("MAIL_FROM", "").strip()  # e.g. "Truyện Dịch Việt <no-reply@your-domain>"
+MAIL_FROM = os.getenv("MAIL_FROM", "").strip()  # e.g. "Tìm Truyện <no-reply@your-domain>"
 # Sign in with Google (OAuth 2.0). Off unless both are set. The redirect URI to register at Google is
 # {SITE_URL}/dang-nhap/google/callback unless GOOGLE_REDIRECT_URI overrides it.
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()

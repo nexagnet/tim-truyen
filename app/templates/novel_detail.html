@@ -19,14 +19,11 @@
     </nav>
 
     <section class="tt-card relative overflow-hidden p-5 sm:p-8">
-        {% if novel.cover_url %}<div class="tt-backdrop" aria-hidden="true"><img src="{{ novel.cover_url }}" alt="" referrerpolicy="no-referrer"></div>{% endif %}
-        <div class="relative flex flex-col sm:flex-row gap-5 sm:gap-8">
+        <div class="tt-backdrop" aria-hidden="true"><img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}" data-fallback="{{ '/covers/default/' ~ novel.id ~ '.svg' if novel.cover_url else 'hide' }}" alt="" referrerpolicy="no-referrer"></div>
+        <div class="tt-novel-top relative flex flex-col sm:flex-row gap-5 sm:gap-8">
             <div class="tt-cover w-36 sm:w-48 mx-auto sm:mx-0">
-                {% if novel.cover_url %}
-                <img src="{{ novel.cover_url }}" alt="Bìa truyện {{ title }}" referrerpolicy="no-referrer">
-                {% else %}
-                <span class="tt-cover-fallback text-base">{{ title[:60] }}</span>
-                {% endif %}
+                {# The source refuses hot-linked covers: app.js swaps a failed one for the generated cover. #}
+                <img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="Bìa truyện {{ title }}" referrerpolicy="no-referrer">
             </div>
             <div class="flex-1 min-w-0 space-y-4 text-center sm:text-left">
                 <div class="space-y-2">
@@ -39,7 +36,7 @@
                     {% if novel.title_vi and novel.title_vi != novel.title %}<p class="text-sm tt-faint">Tên gốc: {{ novel.title }}</p>{% endif %}
                 </div>
 
-                <dl class="grid grid-cols-3 gap-2 max-w-md mx-auto sm:mx-0">
+                <dl class="grid grid-cols-3 gap-2 max-w-md mx-auto sm:mx-0 lg:hidden">
                     <div class="tt-stat tt-inset px-3 py-2"><dt>Chương</dt><dd class="tt-num">{{ total_ch | grouped }}</dd></div>
                     <div class="tt-stat tt-inset px-3 py-2"><dt>Tình trạng</dt><dd>{{ 'Hoàn thành' if novel.source_status == 'completed' else 'Đang ra' }}</dd></div>
                     <div class="tt-stat tt-inset px-3 py-2"><dt>Người lưu</dt><dd class="tt-num">{{ (novel.favorite_count or 0) | grouped }}</dd></div>
@@ -52,7 +49,7 @@
                 </div>
 
                 {% if partial %}
-                <div class="max-w-md mx-auto sm:mx-0 space-y-1.5">
+                <div class="max-w-md mx-auto sm:mx-0 space-y-1.5 lg:hidden">
                     <div class="flex justify-between text-xs tt-muted"><span>Đã dịch sang tiếng Việt</span><span class="tt-num">{{ done | grouped }}/{{ total_ch | grouped }} chương</span></div>
                     <div class="tt-bar"><span style="width: {{ (done / total_ch * 100)|round(1) }}%"></span></div>
                 </div>
@@ -97,6 +94,25 @@
                     {% endif %}
                 </div>
             </div>
+
+            {# Computers only: the facts sit on the right instead of leaving it empty. #}
+            <aside class="tt-only-desktop tt-inset p-4" aria-label="Thông tin truyện">
+                <dl class="tt-facts text-sm">
+                    <div class="flex justify-between gap-3"><dt class="tt-muted">Tác giả</dt><dd class="font-semibold text-right truncate">{{ novel.author or 'Chưa rõ' }}</dd></div>
+                    {% if novel.category %}<div class="flex justify-between gap-3"><dt class="tt-muted">Thể loại</dt><dd><a href="/the-loai/{{ novel.category }}" class="tt-link font-semibold">{{ novel.category | genre }}</a></dd></div>{% endif %}
+                    <div class="flex justify-between gap-3"><dt class="tt-muted">Tình trạng</dt><dd class="font-semibold">{{ 'Hoàn thành' if novel.source_status == 'completed' else 'Đang ra' }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="tt-muted">Số chương</dt><dd class="font-semibold tt-num">{{ total_ch | grouped }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="tt-muted">Người lưu</dt><dd class="font-semibold tt-num">{{ (novel.favorite_count or 0) | grouped }}</dd></div>
+                    {% if partial %}<div class="flex justify-between gap-3"><dt class="tt-muted">Lượt xin dịch</dt><dd class="font-semibold tt-num">{{ (novel.request_count or 0) | grouped }}</dd></div>{% endif %}
+                </dl>
+                {% if partial %}
+                <div class="mt-4 pt-4 border-t tt-divider space-y-1.5">
+                    <div class="flex justify-between text-xs tt-muted"><span>Đã dịch sang tiếng Việt</span><span class="tt-num">{{ done | grouped }}/{{ total_ch | grouped }}</span></div>
+                    <div class="tt-bar"><span style="width: {{ (done / total_ch * 100)|round(1) }}%"></span></div>
+                    <p class="text-xs tt-faint">Chương chưa dịch vẫn hiện trong mục lục, bấm "Xin dịch" để được ưu tiên.</p>
+                </div>
+                {% endif %}
+            </aside>
         </div>
     </section>
 
@@ -106,7 +122,7 @@
         <button type="button" role="tab" data-action="novel-tab" data-tab="panelComments" aria-selected="false">Bình luận <span class="tt-faint tt-num" id="commentCountTab">{{ comments|length }}</span></button>
     </div>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
+    <div class="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem] items-start">
         <div class="space-y-6 min-w-0">
             <section id="panelIntro" class="tt-panel tt-card p-5 sm:p-6 space-y-3" role="tabpanel" aria-labelledby="introHeading">
                 <h2 id="introHeading" class="tt-h2">Giới thiệu</h2>
@@ -152,7 +168,7 @@
             </section>
         </div>
 
-        <section id="panelChapters" class="tt-panel is-hidden tt-card p-4 sm:p-5 space-y-3 lg:sticky lg:top-20" role="tabpanel" aria-labelledby="chaptersHeading">
+        <section id="panelChapters" class="tt-panel is-hidden tt-card p-4 sm:p-5 space-y-3 lg:sticky lg:top-[5.25rem]" role="tabpanel" aria-labelledby="chaptersHeading">
             <div class="flex items-center justify-between gap-2">
                 <h2 id="chaptersHeading" class="tt-h2">Mục lục</h2>
                 <button type="button" id="btnSortChapters" class="btn btn-ghost btn-xs gap-1" data-action="sort-chapters" title="Đổi thứ tự chương">
