@@ -243,6 +243,7 @@ async def backfill_work_keys() -> None:
 
 async def init_db():
     from app import models  # noqa: F401
+    from app.lookup import models as lookup_models  # noqa: F401
     if importlib.util.find_spec("app.translator.job_models"):
         from app.translator import job_models  # noqa: F401
     if DATABASE_URL.startswith("sqlite"):

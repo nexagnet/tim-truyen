@@ -77,7 +77,7 @@ Web vẫn trả mọi video đã giải và mọi link đã có. Video mới và
 
 ## 4. Bảng dữ liệu (Neon)
 
-Tất cả là bảng mới, migration chỉ thêm, chạy được trên SQLite lẫn Postgres (`TIMESTAMP`, không `DATETIME`). Dữ liệu trong các bảng này là **dữ liệu không tin cậy** (đến từ video và trang khác): hiển thị bằng auto-escape hoặc `textContent`, link ra ngoài kèm `rel="nofollow noopener noreferrer"`.
+Tên bảng thật trong mã có tiền tố `lookup_` (ví dụ `lookup_works`, `lookup_video_solutions`, `lookup_requests`), mô hình ở `app/lookup/models.py`. Tất cả là bảng mới, migration chỉ thêm, chạy được trên SQLite lẫn Postgres (`TIMESTAMP`, không `DATETIME`). Dữ liệu trong các bảng này là **dữ liệu không tin cậy** (đến từ video và trang khác): hiển thị bằng auto-escape hoặc `textContent`, link ra ngoài kèm `rel="nofollow noopener noreferrer"`.
 
 | Bảng | Một dòng là | Cột chính |
 | --- | --- | --- |
