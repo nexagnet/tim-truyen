@@ -6,7 +6,8 @@ name: Android app
 #  * push to master (or run by hand): also publish the APK as a GitHub Release, which is where
 #    readers download it: https://github.com/<owner>/<repo>/releases/latest/download/tim-truyen.apk
 # Signing: with the secrets below the APK is signed with the project's own key (so every update
-# installs over the last one). Without them it falls back to the debug key.
+# installs over the last one). Without them it falls back to the debug key, which is new on every
+# run, so a release is only published without the secrets when started by hand with allow_debug_key.
 #   ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 
 on:
@@ -16,6 +17,11 @@ on:
     branches: [master]
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
+    inputs:
+      allow_debug_key:
+        description: 'Publish even without the signing secrets (the debug key changes every build, so updates will not install over each other)'
+        type: boolean
+        default: false
 
 concurrency:
   group: android-${{ github.ref }}
@@ -25,6 +31,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      HAVE_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
     permissions:
       contents: write
       pull-requests: write
@@ -84,7 +92,7 @@ jobs:
           retention-days: 30
 
       - name: Publish release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (env.HAVE_KEY == 'true' || inputs.allow_debug_key)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
