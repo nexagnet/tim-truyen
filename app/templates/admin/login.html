@@ -3,40 +3,43 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Đăng nhập quản trị — Truyện Dịch Việt</title>
+    <title>Đăng nhập quản trị · Truyện Dịch Việt</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/app.css">
+    <link rel="stylesheet" href="/static/css/admin.css">
     <link rel="icon" href="/static/images/logo.png">
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-    <main class="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-7 space-y-6">
-        <a href="/" class="flex items-center gap-3 text-emerald-400 font-bold">
-            <img src="/static/images/logo.png" class="w-12 h-12 rounded-xl" alt="">
-            TRUYỆN DỊCH VIỆT
-        </a>
-        <div>
-            <h1 class="text-2xl font-bold">Đăng nhập quản trị</h1>
-            <p class="mt-2 text-sm text-slate-400">Quản lý nguồn truyện, bản dịch và hàng đợi DeepSeek.</p>
+<body class="adm">
+    <main class="a-login">
+        <div class="a-card">
+            <a href="/" class="a-brand" style="padding:0">
+                <span class="a-logo" aria-hidden="true">译</span>
+                <span><b>Truyện Dịch Việt</b><small>Quản trị</small></span>
+            </a>
+            <div>
+                <h1>Đăng nhập quản trị</h1>
+                <p class="muted" style="margin:6px 0 0">Quản lý kho truyện, bản dịch và chi phí dịch.</p>
+            </div>
+            {% if error %}<p role="alert" class="a-note red" style="margin:0">{{ error }}</p>{% endif %}
+            <form action="/admin/login" method="post" class="a-options" style="gap:14px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label class="a-field" for="username"><span>Tên đăng nhập</span>
+                    <input id="username" name="username" autocomplete="username" required maxlength="100" class="a-input">
+                </label>
+                <label class="a-field" for="password"><span>Mật khẩu</span>
+                    <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" class="a-input">
+                </label>
+                {% if totp_required %}
+                <label class="a-field" for="totp_code"><span>Mã xác thực 6 số</span>
+                    <input id="totp_code" name="totp_code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10" class="a-input mono">
+                </label>
+                {% endif %}
+                <button type="submit" class="a-btn primary" style="width:100%">Đăng nhập</button>
+            </form>
+            <a href="/" class="muted">← Về trang đọc truyện</a>
         </div>
-        {% if error %}<p role="alert" class="p-3 bg-rose-950 text-rose-200 border border-rose-700 rounded-xl">{{ error }}</p>{% endif %}
-        <form action="/admin/login" method="post" class="space-y-4">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <div>
-                <label for="username" class="block text-sm font-semibold mb-2">Tên đăng nhập</label>
-                <input id="username" name="username" autocomplete="username" required maxlength="100" class="input input-bordered w-full bg-slate-800">
-            </div>
-            <div>
-                <label for="password" class="block text-sm font-semibold mb-2">Mật khẩu</label>
-                <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" class="input input-bordered w-full bg-slate-800">
-            </div>
-            {% if totp_required %}
-            <div>
-                <label for="totp_code" class="block text-sm font-semibold mb-2">Mã xác thực 6 số</label>
-                <input id="totp_code" name="totp_code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10" class="input input-bordered w-full bg-slate-800">
-            </div>
-            {% endif %}
-            <button type="submit" class="btn w-full bg-emerald-500 text-slate-950 border-none hover:bg-emerald-400">Đăng nhập</button>
-        </form>
-        <a href="/" class="block text-sm text-slate-400 hover:text-white">← Về trang đọc truyện</a>
     </main>
 </body>
 </html>

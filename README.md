@@ -60,13 +60,15 @@ truyen/
 │   ├── ADMIN_GUIDE.md       # Hướng dẫn Quản trị viên
 │   ├── API_REFERENCE.md     # Tài liệu REST API đầy đủ
 │   ├── DEPLOYMENT.md        # Hướng dẫn Triển khai & Production
-│   └── CI_CD.md             # Quy trình CI/CD, GitHub Actions & DuckDNS
+│   └── CI_CD.md             # CI, tự động deploy (CD) và deploy tay
 ├── tests/                   # Bộ kiểm thử tự động (Pytest)
 │   └── test_api.py          # Unit & Integration tests
 ├── scripts/                 # Scripts tiện ích & Tự động hóa
 │   └── duckdns_updater.py   # Tự động đồng bộ IP động lên DuckDNS
 ├── .github/workflows/       # Quy trình CI/CD GitHub Actions
-│   └── ci-cd.yml            # Pipeline kiểm thử, build Docker & deploy HF
+│   ├── ci-cd.yml            # Pipeline kiểm thử, build Docker, publish GHCR
+│   ├── deploy.yml           # Tự deploy Render/Oracle khi CI của master xanh
+│   └── deploy-oracle.yml    # Deploy Oracle (tay hoặc được deploy.yml gọi)
 ├── app/
 │   ├── main.py              # FastAPI server, REST APIs & Route views
 │   ├── config.py            # Quản lý cấu hình & đường dẫn

@@ -57,9 +57,9 @@ async def test_ranking_shows_the_number_it_sorted_by(client, db):
     """
     await seed(db)
     body = (await client.get("/bang-xep-hang?board=trung&sort=de-cu")).text
-    assert "Tổng đề cử tại nguồn" in body and "900" in body
+    assert "Nhiều đề cử nhất" in body and "900" in body
     body = (await client.get("/bang-xep-hang?board=viet&sort=yeu-thich")).text
-    assert "Được yêu thích" in body
+    assert "Được lưu nhiều nhất" in body
 
 
 async def test_ranking_numbers_rows_from_one(client, db):
@@ -69,7 +69,7 @@ async def test_ranking_numbers_rows_from_one(client, db):
 
 async def test_chinese_board_states_when_the_numbers_were_captured(client, db):
     await seed(db)
-    assert "trang nguồn tự công bố" in (await client.get("/bang-xep-hang?board=trung")).text
+    assert "lấy từ trang truyện gốc" in (await client.get("/bang-xep-hang?board=trung")).text
 
 
 async def test_unknown_board_falls_back_to_the_vietnamese_one(client, db):
@@ -184,7 +184,7 @@ async def test_novel_page_sends_one_page_of_chapters_not_the_catalogue(client, d
     assert "CH0001" in body and "CH0100" in body
     assert "CH0101" not in body
     # The header still reports the whole catalogue, not the page.
-    assert "250 ch." in body
+    assert "250 chương" in body
 
 
 async def test_novel_page_two_continues_where_page_one_stopped(client, db):

@@ -4,7 +4,9 @@ import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -83,7 +85,7 @@ async def lifespan(app: FastAPI):
         await engine.dispose()
 
 
-app = FastAPI(title="Truyện Dịch Việt", lifespan=lifespan, docs_url=None if config.APP_ENV == "production" else "/docs")
+app = FastAPI(title="Tìm Truyện", lifespan=lifespan, docs_url=None if config.APP_ENV == "production" else "/docs")
 app.state.rate_limiter = RateLimiter()
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
 app.add_middleware(BodyLimitMiddleware)
@@ -107,10 +109,10 @@ async def security_boundary(request: Request, call_next):
     window = 300 if limit == 5 else 60
     key = f"{request.state.actor_key}:{'login' if limit == 5 else 'all'}"
     if not path.startswith(("/static/", "/health/")) and not app.state.rate_limiter.allow(key, limit, window):
-        return JSONResponse({"detail": "Quá nhiều yêu cầu. Vui lòng thử lại sau."}, status_code=429, headers={"Retry-After": str(window)})
+        return JSONResponse({"detail": "Bạn thao tác hơi nhanh, đợi chút rồi thử lại nhé."}, status_code=429, headers={"Retry-After": str(window)})
     reader_limit = READER_AUTH_LIMITS.get(path) if request.method == "POST" else None
     if reader_limit and not app.state.rate_limiter.allow(f"{request.state.actor_key}:{path}", *reader_limit):
-        return JSONResponse({"detail": "Quá nhiều lần thử. Vui lòng thử lại sau."}, status_code=429,
+        return JSONResponse({"detail": "Bạn thử nhiều lần quá, đợi chút rồi thử lại nhé."}, status_code=429,
                             headers={"Retry-After": str(reader_limit[1])})
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         try:
@@ -119,7 +121,7 @@ async def security_boundary(request: Request, call_next):
             return JSONResponse({"detail": error.detail}, status_code=error.status_code)
         if not request.state.admin_session and path != "/admin/login":
             if not app.state.rate_limiter.allow(f"write:{request.state.actor_key}", 20, 60):
-                return JSONResponse({"detail": "Vui lòng chờ trước khi gửi thêm."}, status_code=429)
+                return JSONResponse({"detail": "Bạn gửi hơi nhanh, đợi chút rồi gửi tiếp nhé."}, status_code=429)
     if request.method == "GET" and not path.startswith(("/static/", "/health")) and rights.expiry_gate.due():
         # Licence end dates are applied on the back of real traffic (no timer waking the database).
         await rights.expiry_gate.run(AsyncSessionLocal)
@@ -142,21 +144,46 @@ async def security_boundary(request: Request, call_next):
     return response
 
 
+@app.exception_handler(StarletteHTTPException)
+async def friendly_http_error(request: Request, error: StarletteHTTPException):
+    """Readers who open a missing page in the browser get a real page, not raw JSON.
+
+    API calls, admin pages and non-GET requests keep FastAPI's JSON response.
+    """
+    wants_html = "text/html" in request.headers.get("accept", "")
+    path = request.url.path
+    if (
+        error.status_code == 404
+        and request.method == "GET"
+        and wants_html
+        and not path.startswith(("/api", "/admin", "/static"))
+    ):
+        from app.web import templates
+
+        return templates.TemplateResponse(request, "404.html", {}, status_code=404)
+    return await http_exception_handler(request, error)
+
+
 @app.exception_handler(ValueError)
 async def invalid_value(request, error):
     logger.warning("Invalid operation on %s (%s)", request.url.path, type(error).__name__)
-    return JSONResponse({"detail": "Dữ liệu hoặc cấu hình thao tác không hợp lệ."}, status_code=422)
+    return JSONResponse({"detail": "Có gì đó chưa đúng, bạn thử lại nhé."}, status_code=422)
 
 
 @app.exception_handler(Exception)
 async def internal_error(request, error):
     logger.error("Unhandled error on %s (%s): %s", request.url.path, type(error).__name__, error, exc_info=True)
-    return JSONResponse({"detail": "Không thể hoàn tất yêu cầu. Vui lòng thử lại sau."}, status_code=500)
+    return JSONResponse({"detail": "Web đang gặp trục trặc, bạn thử lại sau ít phút nhé."}, status_code=500)
+
+
+# Health answers must never come from a cache: the deploy workflow reads them to see
+# which release is serving and whether it can reach the database.
+NO_STORE = {"Cache-Control": "no-store"}
 
 
 @app.get("/health/live")
 async def liveness():
-    return {"status": "ok"}
+    return JSONResponse({"status": "ok", "release": config.RELEASE_SHA[:12] or None}, headers=NO_STORE)
 
 
 @app.get("/health/ready")
@@ -164,6 +191,6 @@ async def readiness():
     try:
         async with AsyncSessionLocal() as db:
             await db.execute(text("SELECT id FROM novels LIMIT 1"))
-        return {"status": "ready"}
+        return JSONResponse({"status": "ready"}, headers=NO_STORE)
     except Exception:
-        return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "unavailable"}, status_code=503, headers=NO_STORE)

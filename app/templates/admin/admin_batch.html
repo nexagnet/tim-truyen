@@ -1,0 +1,201 @@
+{% extends "admin/admin_base.html" %}
+
+{% block title %}Dịch hàng loạt{% endblock %}
+{% block heading %}Dịch hàng loạt{% endblock %}
+{% block subheading %}<p>Dịch nhiều truyện trong một lượt. Chỉ chạy khi bạn xác nhận chi phí.</p>{% endblock %}
+
+{% block content %}
+<div class="a-grid side">
+    <div>
+        <section class="a-card" aria-labelledby="pickTitle">
+            <div class="a-card-head">
+                <h2 id="pickTitle">Chọn truyện</h2>
+                <span class="muted" id="pickCount"></span>
+            </div>
+            {% if novels %}
+            <label class="a-field" style="margin-bottom:10px"><span class="sr-only">Tìm truyện</span><input type="search" class="a-input" id="pickSearch" placeholder="Tìm truyện"></label>
+            <div class="a-table-wrap" style="max-height:420px; overflow-y:auto">
+                <table class="a-table" id="pickTable">
+                    <thead><tr><th class="c"><span class="sr-only">Chọn</span></th><th>Truyện</th><th class="r">Chưa dịch</th><th class="r">Yêu cầu</th></tr></thead>
+                    <tbody>
+                    {% for n in novels %}
+                    {%- set left = [(n.total_chapters or 0) - (n.translated_chapters or 0), 0] | max -%}
+                    <tr data-id="{{ n.id }}" data-left="{{ left }}" data-search="{{ ((n.title_vi or '') ~ ' ' ~ n.title) | lower }}">
+                        <td class="c"><label class="a-check"><input type="checkbox" class="pick" value="{{ n.id }}"{% if n.id in selected_ids %} checked{% endif %}{% if not left %} disabled{% endif %} aria-label="Chọn {{ n.title_vi or n.title }}"></label></td>
+                        <td><span class="t">{{ n.title_vi or n.title }}</span>{% if not left %} <span class="a-tag jade">Đã dịch hết</span>{% endif %}</td>
+                        <td class="r mono">{{ left | grouped }}</td>
+                        <td class="r mono">{{ (n.request_count or 0) | grouped }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="a-note">Kho chưa có truyện. <a class="t-jade" href="/admin/library">Mở kho truyện</a> để thêm.</div>
+            {% endif %}
+        </section>
+
+        <section class="a-card" aria-labelledby="queueTitle">
+            <div class="a-card-head">
+                <h2 id="queueTitle">Hàng đợi</h2>
+                <span class="a-tag" id="queueState">Không chạy</span>
+            </div>
+            <p class="muted" id="queueLine" aria-live="polite"></p>
+            <ul class="a-list" id="queueList"></ul>
+            <div class="a-note" id="queueEmpty">Chưa có lượt dịch hàng loạt nào. Chọn truyện ở trên hoặc từ <a class="t-jade" href="/admin/library">Kho truyện</a>, rồi bấm “Bắt đầu”.</div>
+        </section>
+    </div>
+
+    <section class="a-card" aria-labelledby="howTitle">
+        <h2 id="howTitle">Cách chạy</h2>
+        <form id="batchForm" class="a-options">
+            <fieldset class="a-options" style="border:0;padding:0;margin:0">
+                <legend class="a-label" style="margin-bottom:6px">Thứ tự dịch</legend>
+                <label class="a-option"><input type="radio" name="policy" value="request_priority" checked><span><b>Ưu tiên yêu cầu</b><small>Truyện nhiều độc giả yêu cầu được dịch trước.</small></span></label>
+                <label class="a-option"><input type="radio" name="policy" value="all_pending"><span><b>Theo thứ tự trong kho</b><small>Dịch xong truyện này mới sang truyện sau.</small></span></label>
+                <label class="a-option"><input type="radio" name="policy" value="round_robin"><span><b>Xoay vòng</b><small>Mỗi truyện một chương rồi đến truyện tiếp theo.</small></span></label>
+            </fieldset>
+            <div class="a-row">
+                <label class="a-field"><span>Số chương mỗi truyện</span><input class="a-input num" type="number" id="perNovel" min="1" max="500" value="5" required></label>
+                <label class="a-field"><span>Số luồng</span>
+                    <select class="a-select" id="batchConcurrency">{% for i in range(1, max_concurrency + 1) %}<option value="{{ i }}"{% if i == max_concurrency %} selected{% endif %}>{{ i }}</option>{% endfor %}</select>
+                </label>
+            </div>
+            <div class="a-estimate" aria-live="polite">
+                <dl>
+                    <div><dt>Tổng chương</dt><dd id="bEstChapters">0</dd></div>
+                    <div><dt>Token ước tính</dt><dd id="bEstTokens">0</dd></div>
+                    <div><dt>Chi phí ước tính</dt><dd id="bEstUsd">$0</dd></div>
+                </dl>
+                <div class="a-bar" id="bEstBar" role="progressbar" aria-label="Phần hạn mức hôm nay mà lượt này dùng" aria-valuemin="0" aria-valuemax="100"><span style="width:0%"></span></div>
+                <p class="a-help" id="bEstNote"></p>
+            </div>
+            <div class="a-note amber" id="overCap" hidden></div>
+            <div class="a-actions">
+                <button type="submit" class="a-btn primary" id="batchStart"><i data-lucide="play" class="ico" aria-hidden="true"></i>Bắt đầu</button>
+                <button type="button" class="a-btn" id="batchPause" disabled><i data-lucide="pause" class="ico" aria-hidden="true"></i>Tạm dừng</button>
+                <button type="button" class="a-btn" id="batchResume" disabled><i data-lucide="play" class="ico" aria-hidden="true"></i>Chạy tiếp</button>
+                <button type="button" class="a-btn danger" id="batchStop" disabled><i data-lucide="square" class="ico" aria-hidden="true"></i>Dừng hẳn</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+<dialog id="batchConfirm" role="alertdialog" aria-labelledby="bcTitle" aria-describedby="bcDesc">
+    <div class="d-head"><h2 id="bcTitle">Bắt đầu dịch hàng loạt?</h2></div>
+    <div class="d-body"><p id="bcDesc"></p><div class="a-note amber" id="bcWarn" hidden></div></div>
+    <div class="d-foot">
+        <button type="button" class="a-btn ghost" data-close-dialog>Huỷ</button>
+        <button type="button" class="a-btn primary" id="bcGo">Dịch và trả phí</button>
+    </div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(() => {
+    const PER_CHAPTER = {{ est_tokens_per_chapter | int }}, LEFT = {{ tokens_left | int }}, LIMIT = {{ token_limit | int }};
+    const PRICE_IN = {{ price_in | float }}, PRICE_OUT = {{ price_out | float }};
+    const $ = (id) => document.getElementById(id);
+    const rows = [...document.querySelectorAll('#pickTable tbody tr')];
+    const picked = () => rows.filter((row) => row.querySelector('.pick').checked);
+
+    function estimate() {
+        const per = Math.max(1, Number($('perNovel').value) || 1);
+        const chosen = picked();
+        const chapters = chosen.reduce((sum, row) => sum + Math.min(Number(row.dataset.left), per), 0);
+        const est = adm.estimate(chapters, PER_CHAPTER, PRICE_IN, PRICE_OUT);
+        $('pickCount').textContent = `Đã chọn ${chosen.length} truyện`;
+        $('bEstChapters').textContent = adm.num(chapters);
+        $('bEstTokens').textContent = adm.num(est.tokens);
+        $('bEstUsd').textContent = adm.usd(est.usd);
+        const pct = LIMIT ? Math.min(100, est.tokens / LIMIT * 100) : 100;
+        $('bEstBar').setAttribute('aria-valuenow', pct.toFixed(0));
+        $('bEstBar').className = 'a-bar' + (est.tokens > LEFT ? ' red' : (pct > 60 ? ' amber' : ''));
+        $('bEstBar').firstElementChild.style.width = pct + '%';
+        $('bEstNote').textContent = `Hôm nay còn ${adm.num(LEFT)} / ${adm.num(LIMIT)} token. Mỗi chương tính khoảng ${adm.num(PER_CHAPTER)} token.`;
+        const over = est.tokens > LEFT;
+        $('overCap').hidden = !over;
+        $('overCap').textContent = over ? `Lượt này cần khoảng ${adm.num(est.tokens)} token, nhiều hơn phần còn lại hôm nay. Máy dịch sẽ dừng khi hết hạn mức và chạy tiếp sau 7:00 sáng.` : '';
+        return { chosen, chapters, est, per };
+    }
+    rows.forEach((row) => row.querySelector('.pick').addEventListener('change', estimate));
+    $('perNovel').addEventListener('input', estimate);
+    $('pickSearch')?.addEventListener('input', (event) => {
+        const q = event.target.value.trim().toLowerCase();
+        rows.forEach((row) => { row.hidden = q && !row.dataset.search.includes(q); });
+    });
+
+    $('batchForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const { chosen, chapters, est } = estimate();
+        if (!chosen.length || !chapters) { showToast('Hãy chọn ít nhất một truyện còn chương chưa dịch.', 'warning'); return; }
+        $('bcDesc').textContent = `${chosen.length} truyện, ${adm.num(chapters)} chương. Khoảng ${adm.num(est.tokens)} token, ước tính ${adm.usd(est.usd)}. Tiền được trừ vào tài khoản DeepSeek khi từng chương dịch xong.`;
+        $('bcWarn').hidden = est.tokens <= LEFT;
+        $('bcWarn').textContent = $('overCap').textContent;
+        $('batchConfirm').showModal();
+    });
+    $('bcGo').addEventListener('click', async () => {
+        $('batchConfirm').close();
+        const { chosen, per } = estimate();
+        try {
+            const data = await adm.api('/api/admin/batch-translate/start', { json: {
+                novel_ids: chosen.map((row) => Number(row.dataset.id)),
+                policy: document.querySelector('input[name="policy"]:checked').value,
+                concurrency: Number($('batchConcurrency').value), chapters_per_novel: per } });
+            if (data.status === 'already_running') showToast('Đang có một lượt dịch hàng loạt chạy.', 'warning');
+            else if (data.status === 'empty') showToast('Không còn chương nào cần dịch trong các truyện đã chọn.', 'warning');
+            else showToast(`Đã xếp ${data.total_chapters} chương của ${data.queue_count} truyện vào hàng đợi.`, 'success');
+            refresh();
+        } catch (error) { showToast(error.message, 'error'); }
+    });
+    [['batchPause', 'pause', 'Đã tạm dừng.'], ['batchResume', 'resume', 'Đã chạy tiếp.'], ['batchStop', 'stop', 'Đã dừng hẳn. Chương đang gửi đi có thể vẫn tính phí.']]
+        .forEach(([id, action, message]) => $(id).addEventListener('click', async () => {
+            try { await adm.api(`/api/admin/batch-translate/${action}`, { method: 'POST' }); showToast(message, 'info'); refresh(); }
+            catch (error) { showToast(error.message, 'error'); }
+        }));
+
+    const STATUS = { translating: ['Đang dịch', 'blue'], waiting: ['Đang chờ', ''], completed: ['Xong', 'jade'] };
+    function renderStatus(s) {
+        const running = s.is_running && !s.is_paused;
+        $('queueState').textContent = s.is_paused ? 'Tạm dừng' : (s.is_running ? 'Đang chạy' : 'Không chạy');
+        $('queueState').className = 'a-tag' + (s.is_paused ? ' amber' : (s.is_running ? ' blue' : ''));
+        $('batchStart').disabled = s.is_running;
+        $('batchPause').disabled = !running;
+        $('batchResume').disabled = !s.is_paused;
+        $('batchStop').disabled = !s.is_running;
+        const line = s.total_queued_chapters
+            ? `Đã xử lý ${adm.num(s.processed_chapters)}/${adm.num(s.total_queued_chapters)} chương` +
+              (s.failed_chapters ? `, ${adm.num(s.failed_chapters)} lỗi` : '') +
+              (s.current_novel_title ? `. Đang dịch: ${s.current_novel_title}, chương ${s.current_chapter}.` : '.')
+            : '';
+        $('queueLine').textContent = line;
+        (s.recent_logs || []).forEach((entry) => { $('queueLine').textContent += ' ' + entry.message; });
+        const list = $('queueList');
+        list.replaceChildren(...(s.queue || []).map((item) => {
+            const li = adm.el('li');
+            const grow = adm.el('div', 'grow');
+            grow.append(adm.el('div', 'title', item.title || ''),
+                        adm.el('div', 'sub', `Xong ${item.completed_chapters}, còn ${item.pending_chapters}` + (item.failed_chapters ? `, lỗi ${item.failed_chapters}` : '')));
+            const [label, tone] = STATUS[item.status] || [item.status, ''];
+            const link = adm.el('a', 'a-btn ghost sm', 'Phòng dịch');
+            link.href = `/admin/novel/${encodeURIComponent(item.novel_id)}`;
+            li.append(grow, adm.el('span', 'a-tag ' + tone, label), link);
+            return li;
+        }));
+        $('queueEmpty').hidden = (s.queue || []).length > 0;
+        return s.is_running;
+    }
+    let timer = null;
+    async function refresh() {
+        clearTimeout(timer);
+        try {
+            const active = renderStatus(await adm.api('/api/admin/batch-translate/status'));
+            timer = setTimeout(refresh, active ? 4000 : 20000);
+        } catch (_) { timer = setTimeout(refresh, 20000); }
+    }
+    estimate();
+    refresh();
+})();
+</script>
+{% endblock %}

@@ -1,1464 +1,314 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="dark" class="scroll-smooth">
+<html lang="vi" data-theme="tim">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Truyện Dịch Việt - Nền Tảng Đọc & Tải Tiểu Thuyết Tiên Hiệp{% endblock %}</title>
-    <link rel="icon" type="image/png" href="/static/images/logo.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{% block title %}Tìm Truyện - Tìm truyện hay, đọc bản tiếng Việt{% endblock %}</title>
+    {# Theme before the first paint, so a light-theme reader never sees a dark flash. #}
+    <script nonce="{{ csp_nonce }}">
+        (function () {
+            var themes = ['tim', 'tim-black', 'tim-sepia', 'tim-light'];
+            var legacy = { dark: 'tim', oled: 'tim-black', sepia: 'tim-sepia', light: 'tim-light' };
+            var theme = null;
+            try {
+                theme = localStorage.getItem('site_theme');
+                if (!theme) {
+                    var prefs = JSON.parse(localStorage.getItem('reader_prefs') || '{}') || {};
+                    theme = legacy[prefs.theme] || prefs.theme;
+                }
+            } catch (error) { theme = null; }
+            if (themes.indexOf(theme) >= 0) document.documentElement.setAttribute('data-theme', theme);
+        })();
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" href="/static/brand/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="apple-touch-icon" href="/static/images/icon-192.png">
-    <meta name="theme-color" content="#022c22">
-    {% set page_description = meta_description if meta_description is defined and meta_description else "Đọc và tải tiểu thuyết Trung Quốc đã dịch sang tiếng Việt: tiên hiệp, huyền huyễn, đô thị, ngôn tình." %}
+    <meta name="theme-color" content="#0b1120">
+    {% set page_description = meta_description if meta_description is defined and meta_description else "Tìm Truyện: tìm truyện hay và đọc bản tiếng Việt miễn phí, từ tiên hiệp, huyền huyễn đến đô thị, ngôn tình. Đọc trên web, trên điện thoại hoặc tải EPUB, TXT về máy." %}
     <meta name="description" content="{{ page_description }}">
     {% if robots_noindex is defined and robots_noindex %}<meta name="robots" content="noindex,follow">{% endif %}
     {% if canonical_url is defined and canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Truyện Dịch Việt">
+    <meta property="og:site_name" content="Tìm Truyện">
+    <meta property="og:locale" content="vi_VN">
     <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
     <meta property="og:description" content="{{ page_description }}">
     {% if canonical_url is defined and canonical_url %}<meta property="og:url" content="{{ canonical_url }}">{% endif %}
-    {% if og_image is defined and og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+    {% set share_image = og_image if og_image is defined and og_image else ((site_url ~ '/static/brand/og-image.jpg') if site_url is defined and site_url else '') %}
+    {% if share_image %}
+    <meta property="og:image" content="{{ share_image }}">
+    {% if not (og_image is defined and og_image) %}<meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Tìm Truyện">{% endif %}
+    <meta name="twitter:card" content="summary_large_image">
+    {% endif %}
     {% if jsonld is defined and jsonld %}{% for block in jsonld %}<script type="application/ld+json">{{ block|safe }}</script>
     {% endfor %}{% endif %}
-    
-    <!-- Google Fonts -->
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    {% block fonts %}{% endblock %}
 
-    <!-- Tailwind CSS & DaisyUI -->
     <link href="/static/css/app.css" rel="stylesheet">
+    <link href="/static/css/site.css" rel="stylesheet">
     {% if turnstile_sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
     {% if cf_analytics_token %}<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "{{ cf_analytics_token }}"}'></script>{% endif %}
     <meta name="admin-authenticated" content="{{ 'true' if is_admin else 'false' }}">
     <script src="/static/js/app.js"></script>
-    <script src="/static/js/lucide.min.js"></script>
+    <script src="/static/js/lucide-lite.js" defer></script>
     <script src="/static/js/search.js" defer></script>
-    <style>
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #070d17; }
-        ::-webkit-scrollbar-thumb { background: #10b981; border-radius: 9999px; }
-        ::-webkit-scrollbar-thumb:hover { background: #059669; }
+    {% block extra_head %}{% endblock %}
+</head>
+{% set current_path = request.url.path if request is defined and request else '' %}
+<body class="tt-body flex flex-col {% block body_class %}tt-has-bottom-nav{% endblock %}" data-logged-in="{{ 'true' if is_user_authenticated else 'false' }}">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] btn btn-sm btn-primary">Bỏ qua, vào nội dung</a>
+    <div class="tt-glow" aria-hidden="true"></div>
 
-        /* Celestial Xianxia Dynamic Atmosphere */
-        body {
-            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background-color: #060a14;
-            color: #f1f5f9;
-            overflow-x: hidden;
-            position: relative;
-        }
-
-        /* Ethereal Aurora Glowing Ambient */
-        .xianxia-ambient {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 0;
-            overflow: hidden;
-        }
-
-        .aurora-orb {
-            position: absolute;
-            border-radius: 9999px;
-            filter: blur(90px);
-            opacity: 0.16;
-            pointer-events: none;
-            will-change: transform, opacity;
-            animation: auroraDrift 20s ease-in-out infinite alternate;
-        }
-
-        .aurora-1 {
-            top: -10%;
-            left: 10%;
-            width: 55vw;
-            height: 55vw;
-            max-width: 700px;
-            max-height: 700px;
-            background: radial-gradient(circle, #10b981 0%, #064e3b 60%, transparent 70%);
-            animation-duration: 24s;
-        }
-
-        .aurora-2 {
-            top: 35%;
-            right: -8%;
-            width: 48vw;
-            height: 48vw;
-            max-width: 600px;
-            max-height: 600px;
-            background: radial-gradient(circle, #f59e0b 0%, #9a3412 60%, transparent 70%);
-            animation-duration: 28s;
-            animation-delay: -8s;
-            opacity: 0.13;
-        }
-
-        .aurora-3 {
-            bottom: -15%;
-            left: 25%;
-            width: 45vw;
-            height: 45vw;
-            max-width: 550px;
-            max-height: 550px;
-            background: radial-gradient(circle, #06b6d4 0%, #0c4a6e 60%, transparent 70%);
-            animation-duration: 22s;
-            animation-delay: -14s;
-            opacity: 0.15;
-        }
-
-        @keyframes auroraDrift {
-            0% { transform: translate(0, 0) scale(1) rotate(0deg); }
-            50% { transform: translate(45px, -35px) scale(1.12) rotate(40deg); }
-            100% { transform: translate(-35px, 45px) scale(0.92) rotate(-35deg); }
-        }
-
-        /* Nav & Cards */
-        .glass-nav {
-            background: rgba(8, 14, 26, 0.85);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-        }
-
-        .glass-card {
-            background: rgba(13, 21, 38, 0.75);
-            backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-        }
-
-        /* 60fps Animations */
-        @keyframes shimmerSweep {
-            0% { transform: translateX(-120%) skewX(-20deg); }
-            40%, 100% { transform: translateX(220%) skewX(-20deg); }
-        }
-
-        @keyframes steamRise {
-            0% { opacity: 0; transform: translateY(0) scale(0.8); }
-            50% { opacity: 0.8; transform: translateY(-4px) scale(1.1); }
-            100% { opacity: 0; transform: translateY(-8px) scale(1.3); }
-        }
-
-        @keyframes floatGentle {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-5px); }
-        }
-
-        @keyframes pulseGlowAmber {
-            0%, 100% { 
-                box-shadow: 0 0 15px rgba(245, 158, 11, 0.3), 0 4px 12px rgba(217, 119, 6, 0.2); 
-            }
-            50% { 
-                box-shadow: 0 0 28px rgba(245, 158, 11, 0.65), 0 6px 18px rgba(249, 115, 22, 0.45); 
-            }
-        }
-
-        @keyframes pulseGlowEmerald {
-            0%, 100% { 
-                box-shadow: 0 0 12px rgba(16, 185, 129, 0.25); 
-            }
-            50% { 
-                box-shadow: 0 0 24px rgba(16, 185, 129, 0.5); 
-            }
-        }
-
-        .animate-float {
-            animation: floatGentle 3s ease-in-out infinite;
-        }
-
-        /* Refined Subtle Tea Button & Animated Tea Cup (Nhã Nhặn, Tinh Tế) */
-        .btn-tea {
-            position: relative;
-            background: rgba(30, 41, 59, 0.75);
-            border: 1px solid rgba(245, 158, 11, 0.35) !important;
-            color: #fcd34d !important;
-            backdrop-filter: blur(10px);
-            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .btn-tea:hover {
-            background: rgba(245, 158, 11, 0.15) !important;
-            border-color: rgba(245, 158, 11, 0.75) !important;
-            color: #fbbf24 !important;
-            transform: translateY(-1.5px);
-            box-shadow: 0 4px 16px rgba(245, 158, 11, 0.18) !important;
-        }
-
-        .btn-tea:active {
-            transform: translateY(0px) scale(0.97);
-        }
-
-        .btn-tea-glow {
-            /* Backward compatibility alias */
-            position: relative;
-            background: rgba(30, 41, 59, 0.75);
-            border: 1px solid rgba(245, 158, 11, 0.35) !important;
-            color: #fcd34d !important;
-            backdrop-filter: blur(10px);
-            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .btn-tea-glow:hover {
-            background: rgba(245, 158, 11, 0.15) !important;
-            border-color: rgba(245, 158, 11, 0.75) !important;
-            color: #fbbf24 !important;
-            transform: translateY(-1.5px);
-            box-shadow: 0 4px 16px rgba(245, 158, 11, 0.18) !important;
-        }
-
-        .tea-cup-wrapper {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 18px;
-            height: 18px;
-            flex-shrink: 0;
-        }
-
-        .tea-cup-icon {
-            color: #f59e0b;
-            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s;
-            animation: teaGentleWobble 4s ease-in-out infinite;
-        }
-
-        .btn-tea:hover .tea-cup-icon,
-        .btn-tea-glow:hover .tea-cup-icon {
-            transform: scale(1.18) rotate(-8deg);
-            color: #fbbf24;
-            animation-play-state: paused;
-        }
-
-        .tea-steam-wisp {
-            position: absolute;
-            top: -7px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 14px;
-            height: 9px;
-            pointer-events: none;
-            opacity: 0.65;
-            transition: opacity 0.3s, transform 0.3s;
-        }
-
-        .tea-steam-path {
-            stroke: #f59e0b;
-            stroke-width: 1.3;
-            stroke-linecap: round;
-            fill: none;
-            animation: delicateSteamRise 2.4s ease-in-out infinite;
-        }
-
-        .tea-steam-path-2 {
-            stroke: #fcd34d;
-            stroke-width: 1.1;
-            stroke-linecap: round;
-            fill: none;
-            animation: delicateSteamRise 2.4s ease-in-out infinite 0.8s;
-        }
-
-        .btn-tea:hover .tea-steam-wisp,
-        .btn-tea-glow:hover .tea-steam-wisp {
-            opacity: 1;
-            transform: translateX(-50%) translateY(-2px) scale(1.2);
-        }
-
-        @keyframes teaGentleWobble {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            35% { transform: translateY(-1px) rotate(2deg); }
-            70% { transform: translateY(0.5px) rotate(-2deg); }
-        }
-
-        @keyframes delicateSteamRise {
-            0% {
-                opacity: 0;
-                transform: translateY(2px) scaleX(0.8);
-            }
-            40% {
-                opacity: 0.85;
-                transform: translateY(-2px) scaleX(1.1);
-            }
-            80%, 100% {
-                opacity: 0;
-                transform: translateY(-6px) scaleX(1.3);
-            }
-        }
-
-        /* Floating Quick Tea Action */
-        .floating-tea-widget {
-            position: fixed;
-            bottom: 24px;
-            right: 24px;
-            z-index: 45;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .floating-tea-widget:hover {
-            transform: translateY(-3px);
-        }
-
-        /* Reading Typography */
-        .font-lora { font-family: 'Lora', Georgia, serif !important; }
-        .font-literata { font-family: 'Literata', serif !important; }
-        .font-merriweather { font-family: 'Merriweather', serif !important; }
-        .font-bevietnam { font-family: 'Be Vietnam Pro', sans-serif !important; }
-
-        /* Reader Content Scoped Themes */
-        .reader-paper.theme-dark {
-            background-color: #111827 !important;
-            color: #f3f4f6 !important;
-            border-color: #1f2937 !important;
-        }
-        .reader-paper.theme-oled {
-            background-color: #000000 !important;
-            color: #e5e7eb !important;
-            border-color: #18181b !important;
-        }
-        .reader-paper.theme-sepia {
-            background-color: #fbf0d9 !important;
-            color: #2d1d0e !important;
-            border-color: #e8d7b8 !important;
-        }
-        .reader-paper.theme-sepia .reader-text {
-            color: #2d1d0e !important;
-        }
-        .reader-paper.theme-light {
-            background-color: #ffffff !important;
-            color: #111827 !important;
-            border-color: #e5e7eb !important;
-        }
-        .reader-paper.theme-light .reader-text {
-            color: #111827 !important;
-        }
-
-        .reading-paragraph {
-            text-indent: 1.8em;
-            margin-bottom: 1.45em;
-            letter-spacing: 0.015em;
-            text-align: justify;
-            transition: color 0.2s, font-size 0.2s, line-height 0.2s;
-        }
-        .reading-paragraph:last-child {
-            margin-bottom: 0;
-        }
-
-        /* QR Frame Corners */
-        .qr-frame {
-            position: relative;
-        }
-        .qr-frame::before, .qr-frame::after {
-            content: '';
-            position: absolute;
-            width: 14px;
-            height: 14px;
-            border-color: #f59e0b;
-            pointer-events: none;
-        }
-        .qr-frame::before {
-            top: 4px; left: 4px;
-            border-top: 2.5px solid;
-            border-left: 2.5px solid;
-            border-top-left-radius: 6px;
-        }
-        .qr-frame::after {
-            bottom: 4px; right: 4px;
-            border-bottom: 2.5px solid;
-            border-right: 2.5px solid;
-            border-bottom-right-radius: 6px;
-        }
-
-        /* ============================================================
-           Tinh Đồ Linh Thú — nền hoạt họa cho khối hero trang thư viện.
-           Tứ Thánh Thú vốn là các chòm sao, nên nền là một trang tinh đồ
-           tự vẽ: Thanh Long hiện ra, tan đi, rồi tới Chu Tước.
-           Một chu kỳ 30s, ~15s mỗi linh thú. Chỉ transform và opacity.
-           ============================================================ */
-        .lt-stage {
-            position: absolute;
-            inset: 0;
-            overflow: hidden;
-            pointer-events: none;
-            z-index: 0;
-            border-radius: inherit;
-        }
-
-        /* Lớp 1: linh khí trôi */
-        .lt-qi {
-            position: absolute;
-            border-radius: 9999px;
-            filter: blur(64px);
-            will-change: transform;
-            animation: ltQiDrift 26s ease-in-out infinite alternate;
-        }
-        .lt-qi--jade {
-            top: -22%; right: -12%;
-            width: 30rem; height: 30rem;
-            background: radial-gradient(circle, rgba(16,185,129,.42) 0%, rgba(6,78,59,.20) 55%, transparent 72%);
-            opacity: .5;
-        }
-        .lt-qi--teal {
-            bottom: -26%; left: -10%;
-            width: 28rem; height: 28rem;
-            background: radial-gradient(circle, rgba(20,184,166,.32) 0%, rgba(15,118,110,.16) 55%, transparent 72%);
-            opacity: .45;
-            animation-duration: 32s;
-            animation-delay: -11s;
-        }
-        .lt-qi--ember {
-            top: 34%; right: 22%;
-            width: 15rem; height: 15rem;
-            background: radial-gradient(circle, rgba(245,158,11,.34) 0%, rgba(180,83,9,.14) 55%, transparent 72%);
-            opacity: .4;
-            animation-duration: 21s;
-            animation-delay: -6s;
-        }
-
-        @keyframes ltQiDrift {
-            0%   { transform: translate3d(0, 0, 0) scale(1); }
-            50%  { transform: translate3d(2.2rem, -1.6rem, 0) scale(1.14); }
-            100% { transform: translate3d(-1.8rem, 1.4rem, 0) scale(.93); }
-        }
-
-        /* Lớp 2: tinh vân thưa */
-        .lt-sky {
-            position: absolute;
-            inset: -12%;
-            will-change: transform;
-        }
-        .lt-sky--far {
-            background-image:
-                radial-gradient(1px 1px at 22% 31%, rgba(224,242,254,.55), transparent),
-                radial-gradient(1px 1px at 68% 12%, rgba(224,242,254,.42), transparent),
-                radial-gradient(1px 1px at 41% 78%, rgba(224,242,254,.38), transparent),
-                radial-gradient(1px 1px at 87% 63%, rgba(224,242,254,.50), transparent),
-                radial-gradient(1px 1px at 12% 58%, rgba(224,242,254,.35), transparent);
-            background-size: 137px 137px, 191px 191px, 223px 223px, 281px 281px, 331px 331px;
-            animation: ltSkyDrift 90s linear infinite;
-        }
-        .lt-sky--near {
-            background-image:
-                radial-gradient(1.6px 1.6px at 55% 24%, rgba(165,243,252,.80), transparent),
-                radial-gradient(1.6px 1.6px at 18% 71%, rgba(253,230,138,.62), transparent),
-                radial-gradient(1.4px 1.4px at 79% 44%, rgba(224,242,254,.75), transparent);
-            background-size: 263px 263px, 397px 397px, 311px 311px;
-            animation: ltSkyDrift 62s linear infinite reverse, ltTwinkle 6.5s ease-in-out infinite;
-        }
-
-        @keyframes ltSkyDrift {
-            from { transform: translate3d(0, 0, 0); }
-            to   { transform: translate3d(-137px, 46px, 0); }
-        }
-        @keyframes ltTwinkle {
-            0%, 100% { opacity: .55; }
-            50%      { opacity: 1; }
-        }
-
-        /* Lớp 3: linh thú */
-        .lt-atlas {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            /* đậm ở khoảng trống bên phải, lặng đi phía sau khối chữ */
-            -webkit-mask-image: linear-gradient(100deg, transparent 4%, rgba(0,0,0,.28) 34%, #000 72%);
-                    mask-image: linear-gradient(100deg, transparent 4%, rgba(0,0,0,.28) 34%, #000 72%);
-        }
-
-        .lt-beast {
-            opacity: 0;
-            visibility: hidden;
-            animation: ltBeastCycle 30s ease-in-out infinite;
-            animation-delay: var(--lt-phase, 0s);
-        }
-        .lt-beast--azure   { color: #22d3ee; --lt-phase: 0s; }
-        .lt-beast--crimson { color: #fbbf24; --lt-phase: -15s; }
-
-        @keyframes ltBeastCycle {
-            0%           { opacity: 0; visibility: visible; }
-            4%, 40%      { opacity: 1; }
-            47%          { opacity: 0; }
-            47.01%, 100% { opacity: 0; visibility: hidden; }
-        }
-
-        /* nét mực tự vẽ vào */
-        .lt-ink {
-            fill: none;
-            stroke: currentColor;
-            stroke-width: 1.6;
-            stroke-linecap: round;
-            stroke-linejoin: round;
-            opacity: .30;
-            stroke-dasharray: 2400;
-            stroke-dashoffset: 2400;
-            animation: ltBrush 30s ease-out infinite;
-            animation-delay: var(--lt-phase, 0s);
-        }
-        .lt-ink--fine { stroke-width: 1.1; opacity: .22; }
-        /* một nét rất rộng và rất nhạt cho ra khối thân */
-        .lt-ink--mass { stroke-width: 17; opacity: .085; }
-
-        @keyframes ltBrush {
-            0%        { stroke-dashoffset: 2400; }
-            20%, 100% { stroke-dashoffset: 0; }
-        }
-
-        /* đường nối chòm sao — thẳng, đúng lối tinh đồ */
-        .lt-chord {
-            fill: none;
-            stroke: currentColor;
-            stroke-width: .9;
-            stroke-linecap: round;
-            opacity: .34;
-            stroke-dasharray: 1800;
-            stroke-dashoffset: 1800;
-            animation: ltChord 30s ease-out infinite;
-            animation-delay: var(--lt-phase, 0s);
-        }
-        @keyframes ltChord {
-            0%, 6%    { stroke-dashoffset: 1800; }
-            28%, 100% { stroke-dashoffset: 0; }
-        }
-
-        /* sao các tú, sáng dần từ đầu xuống đuôi */
-        .lt-node {
-            fill: currentColor;
-            filter: drop-shadow(0 0 5px currentColor);
-            opacity: 0;
-            animation: ltNode 30s ease-in-out infinite;
-            animation-delay: calc(var(--lt-phase, 0s) + var(--i, 0) * .28s);
-        }
-        @keyframes ltNode {
-            0%        { opacity: 0; }
-            10%       { opacity: 1; }
-            14%, 40%  { opacity: .85; }
-            47%, 100% { opacity: 0; }
-        }
-        .lt-node--eye { fill: #f8fafc; }
-
-        /* Màn hẹp chỉ thấy một góc tinh đồ: cụm sao đầu dời xuống dưới-phải,
-           tránh khối chữ. */
-        @media (max-width: 767px) {
-            .lt-atlas {
-                -webkit-mask-image: radial-gradient(130% 100% at 88% 86%, #000 12%, rgba(0,0,0,.42) 52%, transparent 86%);
-                        mask-image: radial-gradient(130% 100% at 88% 86%, #000 12%, rgba(0,0,0,.42) 52%, transparent 86%);
-            }
-            .lt-beast { transform: translate(-40px, 196px); }
-            .lt-qi--ember { display: none; }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            .lt-stage * { animation: none !important; }
-            .lt-qi, .lt-sky { transform: none !important; }
-            .lt-beast--azure   { opacity: .9; visibility: visible; }
-            .lt-beast--crimson { opacity: 0;  visibility: hidden; }
-            .lt-ink, .lt-chord { stroke-dashoffset: 0; }
-            .lt-node           { opacity: .85; }
-        }
-    </style>
-<body class="min-h-screen flex flex-col antialiased selection:bg-emerald-500 selection:text-white relative">
-
-    <!-- Celestial Xianxia Ethereal Ambient & Aurora Clouds -->
-    <div class="xianxia-ambient">
-        <div class="aurora-orb aurora-1"></div>
-        <div class="aurora-orb aurora-2"></div>
-        <div class="aurora-orb aurora-3"></div>
-    </div>
-    <canvas id="xianxiaCanvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
-
-    <!-- Main Navigation Bar -->
-    <nav class="glass-nav sticky top-0 z-40 px-4 md:px-8 py-3 shadow-lg shadow-black/20">
-        <div class="container mx-auto max-w-7xl flex items-center justify-between gap-3">
-            <!-- Brand Logo & Name (Linh Thú Tiên Hiệp) -->
-            <a href="/" class="flex items-center gap-3 group">
-                <img src="/static/images/logo.png" alt="Truyện Dịch Việt Logo" class="w-10 h-10 rounded-2xl object-cover shadow-lg shadow-emerald-500/25 flex-shrink-0 group-hover:scale-105 transition-transform duration-300 ring-1 ring-emerald-500/40" />
-                <div>
-                    <span class="text-base sm:text-lg font-black tracking-tight text-white font-heading group-hover:text-emerald-400 transition-colors block">
-                        TRUYỆN DỊCH VIỆT
-                    </span>
-                    <span class="hidden sm:block text-[11px] text-slate-400 font-mono">Tiểu Thuyết Tiên Hiệp Cổ Phong</span>
-                </div>
+    {% block header %}
+    <header class="tt-header">
+        <div class="mx-auto max-w-6xl px-4 h-16 flex items-center gap-3">
+            <a href="/" class="flex items-center gap-2.5 shrink-0 group" aria-label="Tìm Truyện, trang chủ">
+                <img src="/static/brand/logo-mark.svg" alt="" width="36" height="36" class="w-9 h-9 transition-transform group-hover:scale-105">
+                <span class="tt-logo-word"><span class="tt-brand-text">Tìm</span> Truyện</span>
             </a>
 
-            <!-- Right Nav Actions -->
-            <div class="flex items-center gap-2 sm:gap-3">
-                <a href="/" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
-                    <i data-lucide="book-open" class="w-4 h-4 text-emerald-400"></i>
-                    <span class="hidden sm:inline">Thư viện</span>
-                </a>
+            <nav class="hidden lg:flex items-center gap-1 ml-4" aria-label="Mục chính">
+                <a href="/" class="tt-nav-link" {% if current_path == '/' %}aria-current="page"{% endif %}>Trang chủ</a>
+                <a href="/bang-xep-hang" class="tt-nav-link" {% if current_path.startswith('/bang-xep-hang') %}aria-current="page"{% endif %}>Xếp hạng</a>
+                <a href="/the-loai" class="tt-nav-link" {% if current_path.startswith('/the-loai') %}aria-current="page"{% endif %}>Thể loại</a>
+                <a href="/tu-truyen" class="tt-nav-link" {% if current_path.startswith('/tu-truyen') %}aria-current="page"{% endif %}>Tủ truyện <span class="tt-count tt-count-inline" data-fav-count data-zero></span></a>
+            </nav>
 
-                <a href="/bang-xep-hang" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
-                    <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
-                    <span class="hidden md:inline">Xếp hạng</span>
-                </a>
+            <form action="/tim-kiem" method="get" role="search" class="tt-search hidden md:block flex-1 max-w-sm ml-auto" autocomplete="off">
+                <label for="navSearchInput" class="sr-only">Tìm truyện</label>
+                <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
+                <input type="search" name="q" id="navSearchInput" data-suggest="navSearchResults" maxlength="100"
+                       placeholder="Tên truyện, tác giả...">
+                <kbd class="hidden xl:flex absolute right-3 top-1/2 -translate-y-1/2 kbd kbd-xs opacity-60" aria-hidden="true">/</kbd>
+                <div id="navSearchResults" class="tt-suggest" hidden></div>
+            </form>
 
-                <a href="/the-loai" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
-                    <i data-lucide="layout-grid" class="w-4 h-4 text-cyan-400"></i>
-                    <span class="hidden md:inline">Thể loại</span>
-                </a>
-
-                <a href="/tu-truyen" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all">
-                    <i data-lucide="bookmark-check" class="w-4 h-4 text-rose-400"></i>
-                    <span class="hidden md:inline">Tủ truyện</span>
-                </a>
-
-                <!-- Header search: suggestions are built with textContent, never innerHTML -->
-                <form action="/tim-kiem" method="get" role="search" class="relative hidden lg:block" autocomplete="off">
-                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                    <input type="search" name="q" id="navSearchInput" maxlength="100" placeholder="Tìm truyện, tác giả..."
-                           class="w-52 xl:w-64 h-9 pl-9 pr-3 text-xs bg-slate-900/80 border border-slate-700 rounded-xl text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none transition-colors" />
-                    <div id="navSearchResults" class="absolute top-full right-0 mt-2 w-80 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl shadow-black/50 overflow-hidden hidden z-50"></div>
-                </form>
-
-                <!-- Tủ Truyện Yêu Thích Button -->
-                <button onclick="openFavoritesModal()" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-all" title="Tủ Truyện Yêu Thích">
-                    <i data-lucide="bookmark-check" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">Tủ Truyện</span>
-                    <span id="favCountBadge" class="badge badge-xs bg-rose-500 text-white font-bold border-none px-1.5 py-0.5 rounded-full shadow-sm">0</span>
+            <div class="flex items-center gap-1 ml-auto md:ml-2">
+                <button type="button" class="tt-icon-btn md:hidden" data-action="open-search" aria-label="Tìm truyện">
+                    <i data-lucide="search" class="w-5 h-5"></i>
                 </button>
 
-                <!-- Mời trà Button (Tinh Tế, Nhã Nhặn) -->
-                <button onclick="openDonateModal()" class="btn btn-sm btn-tea gap-2 font-semibold text-xs rounded-xl transition-all group" title="Mời trà dịch giả">
-                    <div class="tea-cup-wrapper">
-                        <svg class="tea-steam-wisp" viewBox="0 0 14 9" fill="none">
-                            <path class="tea-steam-path" d="M3 8 C1 5 5 4 3 1"/>
-                            <path class="tea-steam-path-2" d="M8 9 C6 6 10 5 8 1"/>
-                        </svg>
-                        <svg class="tea-cup-icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
-                            <path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                            <line x1="6" x2="6.01" y1="2" y2="2"/>
-                            <line x1="10" x2="10.01" y1="2" y2="2"/>
-                            <line x1="14" x2="14.01" y1="2" y2="2"/>
-                        </svg>
+                <div class="dropdown dropdown-end">
+                    <button type="button" tabindex="0" class="tt-icon-btn" aria-label="Đổi màu nền" title="Màu nền">
+                        <i data-lucide="palette" class="w-5 h-5"></i>
+                    </button>
+                    <div tabindex="0" class="dropdown-content z-50 mt-2 w-56 tt-card p-3 shadow-2xl">
+                        <p class="tt-eyebrow mb-2">Màu nền</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" class="tt-swatch tt-swatch-tim" data-action="theme" data-theme-set="tim" aria-pressed="false">Tối</button>
+                            <button type="button" class="tt-swatch tt-swatch-tim-black" data-action="theme" data-theme-set="tim-black" aria-pressed="false">Đen</button>
+                            <button type="button" class="tt-swatch tt-swatch-tim-sepia" data-action="theme" data-theme-set="tim-sepia" aria-pressed="false">Giấy cũ</button>
+                            <button type="button" class="tt-swatch tt-swatch-tim-light" data-action="theme" data-theme-set="tim-light" aria-pressed="false">Sáng</button>
+                        </div>
                     </div>
-                    <span class="tracking-wide">Mời trà</span>
+                </div>
+
+                <button type="button" class="tt-icon-btn hidden sm:inline-flex" data-action="donate" aria-label="Mời Tìm Truyện một ly trà" title="Mời web một ly trà">
+                    <i data-lucide="coffee" class="w-5 h-5 text-accent"></i>
                 </button>
 
                 {% if is_user_authenticated %}
-                <!-- Logged In User Dropdown -->
-                <div class="dropdown dropdown-end">
-                    <label tabindex="0" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-emerald-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-all cursor-pointer">
-                        <span class="text-base">{{ current_user.avatar or '🧙‍♂️' }}</span>
-                        <span class="hidden sm:inline max-w-[110px] truncate">{{ current_user.display_name or current_user.username }}</span>
-                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
-                    </label>
-                    <ul tabindex="0" class="dropdown-content z-50 menu p-2 shadow-2xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl w-56 space-y-1 mt-2 text-xs text-slate-200">
-                        <li class="px-3 py-2 border-b border-slate-800">
-                            <span class="text-[10px] text-slate-400 font-mono block">Đạo Hiệu:</span>
-                            <span class="font-bold text-emerald-400 truncate">{{ current_user.display_name or current_user.username }}</span>
-                        </li>
-                        <li>
-                            <button onclick="openFavoritesModal()" class="flex items-center gap-2 py-2 hover:bg-slate-800 rounded-xl">
-                                <i data-lucide="bookmark-check" class="w-4 h-4 text-rose-400"></i> Tủ Truyện Của Tôi
-                            </button>
-                        </li>
-                        <li>
-                            <button onclick="syncUserData(true)" class="flex items-center gap-2 py-2 hover:bg-slate-800 rounded-xl">
-                                <i data-lucide="cloud" class="w-4 h-4 text-cyan-400"></i> Đồng Bộ Đám Mây
-                            </button>
-                        </li>
-                        <li>
-                            <a href="/tai-khoan" class="flex items-center gap-2 py-2 hover:bg-slate-800 rounded-xl">
-                                <i data-lucide="user-cog" class="w-4 h-4 text-emerald-400"></i> Tài Khoản
-                            </a>
-                        </li>
-                        <li class="border-t border-slate-800 pt-1">
-                            <button onclick="handleUserLogout()" class="flex items-center gap-2 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl">
-                                <i data-lucide="log-out" class="w-4 h-4"></i> Đăng Xuất
-                            </button>
-                        </li>
+                <div class="dropdown dropdown-end hidden lg:block">
+                    <button type="button" tabindex="0" class="tt-icon-btn gap-2 px-2 w-auto" aria-label="Tài khoản">
+                        <span class="text-lg leading-none" aria-hidden="true">{{ current_user.avatar or '🙂' }}</span>
+                        <span class="max-w-[120px] truncate text-sm font-semibold">{{ current_user.display_name or current_user.username }}</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 tt-faint"></i>
+                    </button>
+                    <ul tabindex="0" class="dropdown-content menu z-50 mt-2 w-60 tt-card p-2 shadow-2xl text-sm">
+                        <li class="menu-title"><span class="truncate">{{ current_user.display_name or current_user.username }}</span></li>
+                        <li><a href="/tu-truyen"><i data-lucide="library" class="w-4 h-4"></i> Tủ truyện của tôi</a></li>
+                        <li><button type="button" data-action="sync"><i data-lucide="cloud-upload" class="w-4 h-4"></i> Lưu tủ truyện lên tài khoản</button></li>
+                        <li><a href="/tai-khoan"><i data-lucide="user-cog" class="w-4 h-4"></i> Tài khoản</a></li>
+                        <li><button type="button" data-action="logout" class="text-error"><i data-lucide="log-out" class="w-4 h-4"></i> Đăng xuất</button></li>
                     </ul>
                 </div>
                 {% else %}
-                <!-- Guest Login / Register Button -->
-                <button onclick="openUserAuthModal('login')" class="btn btn-ghost btn-sm text-xs font-semibold gap-1.5 text-slate-300 hover:text-emerald-400 hover:bg-slate-800/80 rounded-xl transition-all" title="Đăng nhập hoặc đăng ký tài khoản">
-                    <i data-lucide="user" class="w-4 h-4 text-emerald-400"></i>
-                    <span class="hidden sm:inline">Đăng Nhập</span>
+                <button type="button" class="btn btn-sm tt-btn-brand hidden lg:inline-flex" data-action="login">
+                    <i data-lucide="log-in" class="w-4 h-4"></i> Đăng nhập
                 </button>
                 {% endif %}
 
                 {% if is_admin %}
-                <!-- Admin Link -->
-                <a href="/admin" class="btn btn-ghost btn-sm btn-circle text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all" title="Bảng quản trị">
-                    <i data-lucide="shield" class="w-4 h-4"></i>
+                <a href="/admin" class="tt-icon-btn" title="Trang quản trị" aria-label="Trang quản trị">
+                    <i data-lucide="shield" class="w-5 h-5"></i>
                 </a>
                 {% endif %}
             </div>
         </div>
-    </nav>
+    </header>
 
-    <!-- Global Toast Container -->
-    <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+    <div id="searchSheet" class="tt-search-sheet" role="dialog" aria-modal="true" aria-label="Tìm truyện">
+        <form action="/tim-kiem" method="get" role="search" class="flex items-center gap-2 p-3 border-b border-base-300" autocomplete="off">
+            <div class="tt-search tt-search-lg flex-1">
+                <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
+                <input type="search" name="q" id="sheetSearchInput" data-suggest="sheetSearchResults" maxlength="100"
+                       placeholder="Tên truyện, tác giả..." aria-label="Tìm truyện">
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="close-search">Đóng</button>
+        </form>
+        <div id="sheetSearchResults" class="tt-suggest" hidden></div>
+        <div class="p-4 space-y-3">
+            <p class="tt-eyebrow">Xem nhanh</p>
+            <div class="flex flex-wrap gap-2">
+                <a href="/bang-xep-hang" class="tt-chip"><i data-lucide="trophy" class="w-3.5 h-3.5"></i> Bảng xếp hạng</a>
+                <a href="/the-loai" class="tt-chip"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Tất cả thể loại</a>
+                <a href="/tu-truyen" class="tt-chip"><i data-lucide="library" class="w-3.5 h-3.5"></i> Tủ truyện</a>
+            </div>
+        </div>
+    </div>
+    {% endblock %}
 
-    <!-- Main Container -->
-    <main class="flex-1 container mx-auto max-w-7xl px-4 md:px-8 py-6">
+    <div id="toastContainer" class="tt-toasts" aria-live="polite"></div>
+
+    <main id="main" class="relative flex-1 {% block main_class %}mx-auto w-full max-w-6xl px-4 py-6 md:py-8{% endblock %}">
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Floating Tea Action Button (Góc dưới màn hình) -->
-    <div class="floating-tea-widget">
-        <button onclick="openDonateModal()" class="btn btn-sm btn-tea rounded-full px-3.5 gap-2 shadow-xl flex items-center group">
-            <div class="tea-cup-wrapper">
-                <svg class="tea-steam-wisp" viewBox="0 0 14 9" fill="none">
-                    <path class="tea-steam-path" d="M3 8 C1 5 5 4 3 1"/>
-                    <path class="tea-steam-path-2" d="M8 9 C6 6 10 5 8 1"/>
-                </svg>
-                <svg class="tea-cup-icon w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
-                    <path d="M3 8h14v7a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
-                    <line x1="6" x2="6.01" y1="2" y2="2"/>
-                    <line x1="10" x2="10.01" y1="2" y2="2"/>
-                    <line x1="14" x2="14.01" y1="2" y2="2"/>
-                </svg>
+    {% block footer %}
+    <footer class="mt-16 border-t border-base-300 bg-base-200/60">
+        <div class="mx-auto max-w-6xl px-4 py-10 grid gap-8 md:grid-cols-[1.4fr_1fr_1fr]">
+            <div class="space-y-3">
+                <a href="/" class="flex items-center gap-2.5" aria-label="Tìm Truyện, trang chủ">
+                    <img src="/static/brand/logo-mark.svg" alt="" width="36" height="36" class="w-9 h-9">
+                    <span class="tt-logo-word"><span class="tt-brand-text">Tìm</span> Truyện</span>
+                </a>
+                <p class="text-sm tt-muted max-w-sm">Tìm truyện hay và đọc bản tiếng Việt miễn phí, trên web hay ngay trên điện thoại.</p>
+                <button type="button" class="btn btn-sm btn-outline border-base-300 gap-2" data-action="donate">
+                    <span aria-hidden="true">🍵</span> Mời Tìm Truyện một ly trà
+                </button>
             </div>
-            <span class="text-xs font-semibold">Mời trà</span>
-        </button>
-    </div>
-
-    <!-- Footer -->
-    <footer class="p-8 bg-slate-950/80 border-t border-slate-800/80 text-slate-400 text-xs mt-16 backdrop-blur-md">
-        <div class="container mx-auto max-w-7xl flex flex-col md:flex-row items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <img src="/static/images/logo.png" alt="Truyện Dịch Việt" class="w-10 h-10 rounded-2xl object-cover shadow-md ring-1 ring-emerald-500/30 flex-shrink-0" />
-                <div>
-                    <span class="font-bold text-slate-200 text-sm">Truyện Dịch Việt</span>
-                    <p class="text-[11px] text-slate-500">Nền tảng đọc & tải tiểu thuyết tiên hiệp thuần Việt miễn phí.</p>
-                </div>
-            </div>
-            <div class="text-center md:text-right text-[11px] text-slate-500 space-y-0.5">
-                <p>© 2026 Truyện Dịch Việt • Dịch thuật tự động DeepSeek AI 24/7</p>
-                <p>Bản dịch tự động để chia sẻ và giao lưu văn học mạng. Quyền tác giả thuộc về tác giả gốc.</p>
-                <p class="space-x-2">
-                    <a href="/gioi-thieu" class="hover:text-emerald-400">Giới thiệu</a>
-                    <a href="/lien-he" class="hover:text-emerald-400">Liên hệ</a>
-                    <a href="/dmca" class="hover:text-emerald-400">DMCA</a>
-                    <a href="/dieu-khoan" class="hover:text-emerald-400">Điều khoản</a>
-                    <a href="/chinh-sach-bao-mat" class="hover:text-emerald-400">Bảo mật</a>
-                </p>
+            <nav class="space-y-2 text-sm" aria-label="Đọc truyện">
+                <p class="tt-eyebrow">Đọc truyện</p>
+                <a href="/bang-xep-hang" class="block tt-link">Bảng xếp hạng</a>
+                <a href="/the-loai" class="block tt-link">Thể loại</a>
+                <a href="/tim-kiem" class="block tt-link">Tìm truyện</a>
+                <a href="/tu-truyen" class="block tt-link">Tủ truyện</a>
+            </nav>
+            <nav class="space-y-2 text-sm" aria-label="Thông tin">
+                <p class="tt-eyebrow">Thông tin</p>
+                <a href="/gioi-thieu" class="block tt-link">Giới thiệu</a>
+                <a href="/lien-he" class="block tt-link">Liên hệ</a>
+                <a href="/dmca" class="block tt-link">DMCA</a>
+                <a href="/dieu-khoan" class="block tt-link">Điều khoản</a>
+                <a href="/chinh-sach-bao-mat" class="block tt-link">Bảo mật</a>
+            </nav>
+        </div>
+        <div class="border-t border-base-300">
+            <div class="mx-auto max-w-6xl px-4 py-4 text-xs tt-faint flex flex-col sm:flex-row gap-1 sm:justify-between">
+                <p>© 2026 Tìm Truyện • Bản dịch làm bằng máy (AI), đôi chỗ có thể chưa mượt.</p>
+                <p>Quyền tác giả thuộc về tác giả gốc.</p>
             </div>
         </div>
     </footer>
+    {% endblock %}
 
-    <!-- Modal Mời Trà Tiên Quán (Clean & Minimalist QR Modal) -->
-    <dialog id="donate_modal" class="modal modal-bottom sm:modal-middle backdrop-blur-md">
-        <div class="modal-box bg-slate-900/95 border border-amber-500/30 max-w-xs sm:max-w-sm rounded-3xl p-5 sm:p-6 shadow-2xl shadow-amber-950/50 space-y-4 relative overflow-hidden text-center">
-            <!-- Ambient glow -->
-            <div class="absolute -top-20 -right-20 w-40 h-40 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
+    {% block bottom_nav %}
+    <nav class="tt-bottom-nav" aria-label="Mục chính">
+        <a href="/" {% if current_path == '/' %}aria-current="page"{% endif %}><i data-lucide="house" class="w-5 h-5"></i><span>Trang chủ</span></a>
+        <a href="/the-loai" {% if current_path.startswith('/the-loai') or current_path.startswith('/bang-xep-hang') %}aria-current="page"{% endif %}><i data-lucide="compass" class="w-5 h-5"></i><span>Khám phá</span></a>
+        <button type="button" data-action="open-search"><i data-lucide="search" class="w-5 h-5"></i><span>Tìm</span></button>
+        <a href="/tu-truyen" {% if current_path.startswith('/tu-truyen') %}aria-current="page"{% endif %}><i data-lucide="library" class="w-5 h-5"></i><span class="tt-count" data-fav-count data-zero></span><span>Tủ truyện</span></a>
+        {% if is_user_authenticated %}
+        <a href="/tai-khoan" {% if current_path.startswith('/tai-khoan') %}aria-current="page"{% endif %}><span class="text-lg leading-5" aria-hidden="true">{{ current_user.avatar or '🙂' }}</span><span>Tài khoản</span></a>
+        {% else %}
+        <button type="button" data-action="login"><i data-lucide="user-round" class="w-5 h-5"></i><span>Đăng nhập</span></button>
+        {% endif %}
+    </nav>
+    {% endblock %}
 
-            <!-- Modal Header -->
-            <div class="flex items-center justify-between border-b border-slate-800 pb-3 relative z-10">
-                <div class="flex items-center gap-2.5 text-left">
-                    <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-lg shadow-md shadow-amber-500/30">
-                        🍵
-                    </div>
-                    <div>
-                        <h3 class="font-black text-sm sm:text-base text-slate-100 font-heading">
-                            Mời Trà Dịch Giả
-                        </h3>
-                        <p class="text-[11px] text-slate-400">Tiếp thêm linh lực dịch bão chương</p>
-                    </div>
+    <dialog id="donate_modal" class="modal modal-bottom sm:modal-middle">
+        <div class="modal-box tt-card max-w-sm text-center space-y-4">
+            <div class="flex items-start justify-between gap-3 text-left">
+                <div>
+                    <h3 class="tt-h2">Mời Tìm Truyện một ly trà <span aria-hidden="true">🍵</span></h3>
+                    <p class="text-sm tt-muted mt-1">Mỗi ly trà bạn mời giúp web trả phí máy chủ và phí dịch chương mới. Cảm ơn bạn nhiều lắm!</p>
                 </div>
-                <button onclick="document.getElementById('donate_modal').close()" class="btn btn-ghost btn-xs btn-circle text-slate-400 hover:text-white">✕</button>
+                <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="close-dialog" aria-label="Đóng">✕</button>
             </div>
-
-            <!-- 3 Tea Tiers (Chọn Nhanh) -->
-            <div class="grid grid-cols-3 gap-2 relative z-10">
-                <button type="button" onclick="selectTeaTier(10000, 'Tách Trà Xanh (10k)')" class="tea-tier-btn active p-2 rounded-2xl bg-slate-800/90 border border-amber-500 text-center hover:bg-slate-700/80 transition-all">
-                    <div class="text-base mb-0.5">🍵</div>
-                    <div class="text-xs font-bold text-amber-300 font-mono">10k</div>
-                    <div class="text-[9px] text-slate-400">Trà Xanh</div>
-                </button>
-                <button type="button" onclick="selectTeaTier(20000, 'Ấm Trà Thơm (20k)')" class="tea-tier-btn p-2 rounded-2xl bg-slate-800/90 border border-slate-700 text-center hover:bg-slate-700/80 transition-all">
-                    <div class="text-base mb-0.5">🫖</div>
-                    <div class="text-xs font-bold text-slate-200 font-mono">20k</div>
-                    <div class="text-[9px] text-slate-400">Trà Thơm</div>
-                </button>
-                <button type="button" onclick="selectTeaTier(50000, 'Bình Tiên Trà (50k)')" class="tea-tier-btn p-2 rounded-2xl bg-slate-800/90 border border-slate-700 text-center hover:bg-slate-700/80 transition-all">
-                    <div class="text-base mb-0.5">🍶</div>
-                    <div class="text-xs font-bold text-slate-200 font-mono">50k</div>
-                    <div class="text-[9px] text-slate-400">Tiên Trà</div>
-                </button>
+            <div class="grid grid-cols-3 gap-2" role="group" aria-label="Chọn ly trà">
+                <button type="button" class="tt-tea" data-action="tea-tier" data-tea-note="Một tách trà xanh nhỏ xinh, web vui cả ngày luôn!" aria-pressed="true"><span class="text-2xl" aria-hidden="true">🍵</span><span>Tách trà xanh</span><b class="tt-num">10k</b></button>
+                <button type="button" class="tt-tea" data-action="tea-tier" data-tea-note="Nguyên ấm trà thơm! Web xin cúi đầu cảm ơn bạn." aria-pressed="false"><span class="text-2xl" aria-hidden="true">🫖</span><span>Ấm trà thơm</span><b class="tt-num">20k</b></button>
+                <button type="button" class="tt-tea" data-action="tea-tier" data-tea-note="Cả bình tiên trà luôn sao? Web cảm động muốn rơi nước mắt." aria-pressed="false"><span class="text-2xl" aria-hidden="true">🏺</span><span>Bình tiên trà</span><b class="tt-num">50k</b></button>
             </div>
-
-            <!-- Exact QR Code Card -->
-            <div class="bg-white p-3 rounded-2xl shadow-xl shadow-black/50 max-w-[240px] mx-auto border-2 border-amber-400/40 relative z-10">
-                <img src="/static/images/donate_qr.png" 
-                    alt="QR Mời Trà" 
-                    class="w-full h-auto object-contain rounded-xl mx-auto block" />
+            <p id="teaNote" class="text-sm text-accent font-medium" aria-live="polite">Một tách trà xanh nhỏ xinh, web vui cả ngày luôn!</p>
+            <div class="tt-qr">
+                <img src="/static/images/donate_qr.png" alt="Mã QR mời trà Tìm Truyện" width="240" height="240" loading="lazy">
             </div>
-
-            <p class="text-[11px] text-slate-400 font-medium relative z-10">
-                Quét mã QR bằng ứng dụng Ngân hàng hoặc Ví điện tử
-            </p>
-
-            <!-- Close Button -->
-            <div class="modal-action pt-1 relative z-10 m-0">
-                <button type="button" onclick="document.getElementById('donate_modal').close()" class="btn btn-sm w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 rounded-2xl text-xs font-semibold">
-                    Đóng cửa sổ
-                </button>
-            </div>
+            <p class="text-sm tt-muted">Mở app ngân hàng hoặc ví điện tử, quét mã này rồi nhập số tiền bạn chọn nhé.</p>
+            <p class="text-xs tt-faint">Không mời cũng không sao đâu, bạn đọc truyện vui là web vui rồi.</p>
+            <button type="button" class="btn btn-block btn-ghost" data-action="close-dialog">Để lần sau nhé</button>
         </div>
-        <form method="dialog" class="modal-backdrop bg-black/75">
-            <button>close</button>
-        </form>
+        <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
     </dialog>
 
-    <!-- Modal Tủ Truyện Yêu Thích -->
-    <dialog id="favorites_modal" class="modal modal-bottom sm:modal-middle backdrop-blur-md">
-        <div class="modal-box bg-slate-900/95 border border-slate-700 max-w-lg rounded-3xl p-6 shadow-2xl space-y-4">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                        <i data-lucide="bookmark-check" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-bold text-base text-slate-100 font-heading">Tủ Truyện Của Bạn</h3>
-                        <p class="text-[11px] text-slate-400">Các tác phẩm đang theo dõi & đánh dấu</p>
-                    </div>
-                </div>
-                <button onclick="document.getElementById('favorites_modal').close()" class="btn btn-ghost btn-xs btn-circle text-slate-400">✕</button>
-            </div>
-
-            <div id="favoritesListContainer" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                <!-- Injected via JavaScript -->
-            </div>
-
-            <div class="modal-action border-t border-slate-800 pt-3 flex justify-between items-center">
-                <button onclick="clearAllFavorites()" class="btn btn-ghost btn-xs text-rose-400 hover:bg-rose-500/10 rounded-lg">Xóa toàn bộ</button>
-                <button type="button" onclick="document.getElementById('favorites_modal').close()" class="btn btn-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 rounded-xl text-xs font-semibold">Đóng</button>
-            </div>
-        </div>
-        <form method="dialog" class="modal-backdrop bg-black/70">
-            <button>close</button>
-        </form>
-    </dialog>
-
-    <!-- Modal Đăng Nhập / Đăng Ký Độc Giả (Tiên Gia Hội Quán) -->
-    <dialog id="user_auth_modal" class="modal modal-bottom sm:modal-middle backdrop-blur-md">
-        <div class="modal-box bg-slate-900/95 border border-emerald-500/30 max-w-sm rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 relative overflow-hidden">
-            <!-- Ambient Glow -->
-            <div class="absolute -top-20 -right-20 w-40 h-40 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div class="flex items-center justify-between border-b border-slate-800 pb-3 relative z-10">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-lg shadow-md shadow-emerald-500/30">
-                        🧙‍♂️
-                    </div>
-                    <div>
-                        <h3 class="font-black text-sm sm:text-base text-slate-100 font-heading" id="userAuthModalTitle">
-                            Tiên Gia Hội Quán
-                        </h3>
-                        <p class="text-[11px] text-slate-400">Đồng bộ tủ truyện & hành trình tu tiên</p>
-                    </div>
-                </div>
-                <button onclick="document.getElementById('user_auth_modal').close()" class="btn btn-ghost btn-xs btn-circle text-slate-400 hover:text-white">✕</button>
-            </div>
-
-            <!-- Tabs: Đăng Nhập ↔ Đăng Ký -->
-            <div class="flex p-1 bg-slate-950/80 rounded-2xl border border-slate-800 relative z-10">
-                <button type="button" onclick="switchAuthTab('login')" id="tabBtnLogin" class="flex-1 py-1.5 text-xs font-bold rounded-xl transition-all bg-emerald-500 text-slate-950 shadow-sm">
-                    Đăng Nhập
-                </button>
-                <button type="button" onclick="switchAuthTab('register')" id="tabBtnRegister" class="flex-1 py-1.5 text-xs font-semibold rounded-xl text-slate-400 hover:text-white transition-all">
-                    Đăng Ký
-                </button>
-            </div>
-
-            <!-- Login Form -->
-            <form id="userLoginForm" onsubmit="handleUserLogin(event)" class="space-y-3 relative z-10">
+    <dialog id="user_auth_modal" class="modal modal-bottom sm:modal-middle">
+        <div class="modal-box tt-card max-w-sm space-y-4">
+            <div class="flex items-start justify-between gap-3">
                 <div>
-                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Tên tài khoản:</label>
-                    <input type="text" id="loginUsername" required autocomplete="username" placeholder="Nhập tên tài khoản..." class="input input-sm w-full bg-slate-800/90 border-slate-700 rounded-xl text-xs text-slate-200 focus:border-emerald-500 focus:outline-none" />
+                    <h3 class="tt-h2" id="userAuthModalTitle">Đăng nhập</h3>
+                    <p class="text-sm tt-muted mt-1">Giữ tủ truyện và chương đang đọc trên mọi thiết bị.</p>
                 </div>
-                <div>
-                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Mật khẩu:</label>
-                    <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Nhập mật khẩu..." class="input input-sm w-full bg-slate-800/90 border-slate-700 rounded-xl text-xs text-slate-200 focus:border-emerald-500 focus:outline-none" />
-                </div>
-                <div class="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 text-[11px] text-slate-400 flex items-start gap-2">
-                    <i data-lucide="info" class="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5"></i>
-                    <span>Tủ truyện & lịch sử đọc trên thiết bị này sẽ được tự động đồng bộ ngay sau khi đăng nhập.</span>
-                </div>
-                <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-sm w-full rounded-2xl font-bold shadow-lg shadow-emerald-500/25 gap-2">
-                    <i data-lucide="log-in" class="w-4 h-4"></i> Đăng Nhập
-                </button>
+                <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="close-dialog" aria-label="Đóng">✕</button>
+            </div>
+            <div class="tt-seg grid grid-cols-2" role="group" aria-label="Đăng nhập hoặc đăng ký">
+                <button type="button" id="tabBtnLogin" data-action="auth-tab" data-auth-tab="login" aria-pressed="true">Đăng nhập</button>
+                <button type="button" id="tabBtnRegister" data-action="auth-tab" data-auth-tab="register" aria-pressed="false">Đăng ký</button>
+            </div>
+
+            <form id="userLoginForm" class="space-y-3">
+                <label class="form-control">
+                    <span class="label-text text-sm mb-1">Tên tài khoản</span>
+                    <input type="text" id="loginUsername" required autocomplete="username" class="input input-bordered w-full">
+                </label>
+                <label class="form-control">
+                    <span class="label-text text-sm mb-1">Mật khẩu</span>
+                    <input type="password" id="loginPassword" required autocomplete="current-password" class="input input-bordered w-full">
+                </label>
+                <p class="tt-notice text-xs">Sau khi đăng nhập, tủ truyện và chương đang đọc trên máy này sẽ được lưu vào tài khoản của bạn.</p>
+                <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-block">Đăng nhập</button>
                 {% if google_login_enabled %}
-                <a href="/dang-nhap/google" class="btn btn-sm w-full rounded-2xl bg-white text-slate-900 hover:bg-slate-200 border-none font-semibold">Đăng nhập bằng Google</a>
+                <a href="/dang-nhap/google" class="btn btn-block bg-white text-slate-900 hover:bg-slate-100 border-base-300">Đăng nhập bằng Google</a>
                 {% endif %}
-                <a href="/quen-mat-khau" class="block text-center text-[11px] text-slate-400 hover:text-emerald-300">Quên mật khẩu?</a>
+                <a href="/quen-mat-khau" class="block text-center text-sm tt-link">Quên mật khẩu?</a>
             </form>
 
-            <!-- Register Form -->
-            <form id="userRegisterForm" onsubmit="handleUserRegister(event)" class="space-y-3 hidden relative z-10">
+            <form id="userRegisterForm" class="space-y-3" hidden>
+                <label class="form-control">
+                    <span class="label-text text-sm mb-1">Tên tài khoản (viết liền, không dấu)</span>
+                    <input type="text" id="regUsername" required minlength="3" maxlength="50" autocomplete="username" placeholder="vd: nam_2000" class="input input-bordered w-full">
+                </label>
+                <label class="form-control">
+                    <span class="label-text text-sm mb-1">Mật khẩu (ít nhất 6 ký tự)</span>
+                    <input type="password" id="regPassword" required minlength="6" autocomplete="new-password" class="input input-bordered w-full">
+                </label>
+                <label class="form-control">
+                    <span class="label-text text-sm mb-1">Tên hiển thị (không bắt buộc)</span>
+                    <input type="text" id="regDisplayName" maxlength="100" placeholder="Tên mọi người thấy khi bạn bình luận" class="input input-bordered w-full">
+                </label>
                 <div>
-                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Tên tài khoản (viết liền không dấu):</label>
-                    <input type="text" id="regUsername" required minlength="3" maxlength="50" autocomplete="username" placeholder="Ví dụ: daohuu_nam, linhnhi99..." class="input input-sm w-full bg-slate-800/90 border-slate-700 rounded-xl text-xs text-slate-200 focus:border-emerald-500 focus:outline-none" />
-                </div>
-                <div>
-                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Mật khẩu (tối thiểu 6 ký tự):</label>
-                    <input type="password" id="regPassword" required minlength="6" autocomplete="new-password" placeholder="Tạo mật khẩu..." class="input input-sm w-full bg-slate-800/90 border-slate-700 rounded-xl text-xs text-slate-200 focus:border-emerald-500 focus:outline-none" />
-                </div>
-                <div>
-                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Đạo hiệu hiển thị (tùy chọn):</label>
-                    <input type="text" id="regDisplayName" maxlength="100" placeholder="Ví dụ: Thanh Phong Đạo Trưởng..." class="input input-sm w-full bg-slate-800/90 border-slate-700 rounded-xl text-xs text-slate-200 focus:border-emerald-500 focus:outline-none" />
-                </div>
-                <div>
-                    <label class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Chọn Linh Thú / Avatar:</label>
-                    <div class="grid grid-cols-8 gap-1 p-1 bg-slate-950/60 rounded-xl border border-slate-800 text-center text-lg" id="avatarSelector">
-                        <button type="button" onclick="selectRegAvatar('🧙‍♂️')" class="avatar-opt-btn active p-1 rounded-lg bg-emerald-500/30 border border-emerald-500">🧙‍♂️</button>
-                        <button type="button" onclick="selectRegAvatar('🐉')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🐉</button>
-                        <button type="button" onclick="selectRegAvatar('🦊')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🦊</button>
-                        <button type="button" onclick="selectRegAvatar('🦅')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🦅</button>
-                        <button type="button" onclick="selectRegAvatar('🌸')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🌸</button>
-                        <button type="button" onclick="selectRegAvatar('⚔️')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">⚔️</button>
-                        <button type="button" onclick="selectRegAvatar('🍶')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🍶</button>
-                        <button type="button" onclick="selectRegAvatar('🦁')" class="avatar-opt-btn p-1 rounded-lg hover:bg-slate-800 border border-transparent">🦁</button>
+                    <span class="label-text text-sm">Ảnh đại diện</span>
+                    <div class="grid grid-cols-8 gap-1 mt-1" id="avatarSelector" role="group" aria-label="Ảnh đại diện">
+                        {% for avatar in ['🧙‍♂️', '🐉', '🦊', '🦅', '🌸', '⚔️', '🍶', '🦁'] %}
+                        <button type="button" class="tt-chip justify-center px-0 text-lg" data-action="reg-avatar" data-avatar="{{ avatar }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ avatar }}</button>
+                        {% endfor %}
                     </div>
-                    <input type="hidden" id="regAvatar" value="🧙‍♂️" />
-                    {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="dark"></div>{% endif %}
+                    <input type="hidden" id="regAvatar" value="🧙‍♂️">
                 </div>
-                <button type="submit" id="btnRegSubmit" class="btn btn-primary btn-sm w-full rounded-2xl font-bold shadow-lg shadow-emerald-500/25 gap-2">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i> Tạo Tài Khoản & Đồng Bộ
-                </button>
+                {% if turnstile_sitekey %}<div class="cf-turnstile" data-sitekey="{{ turnstile_sitekey }}" data-theme="auto"></div>{% endif %}
+                <button type="submit" id="btnRegSubmit" class="btn btn-primary btn-block">Tạo tài khoản</button>
             </form>
         </div>
-        <form method="dialog" class="modal-backdrop bg-black/75">
-            <button>close</button>
-        </form>
+        <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
     </dialog>
 
-    <script nonce="{{ csp_nonce }}">
-        lucide.createIcons();
-
-        // Open Donate Modal
-        function openDonateModal() {
-            const modal = document.getElementById('donate_modal');
-            if (modal) {
-                modal.showModal();
-                lucide.createIcons();
-            }
-        }
-
-        // Tea Tier Selection (Đổi phẩm cấp linh trà)
-        function selectTeaTier(amount, label) {
-            document.querySelectorAll('.tea-tier-btn').forEach(b => {
-                b.classList.remove('active', 'border-amber-500', 'bg-slate-700/80');
-                b.classList.add('border-slate-700');
-                const titleDiv = b.querySelector('.font-bold');
-                if (titleDiv) titleDiv.className = 'text-xs font-bold text-slate-200';
-            });
-
-            if (event && event.currentTarget) {
-                event.currentTarget.classList.add('active', 'border-amber-500', 'bg-slate-700/80');
-                event.currentTarget.classList.remove('border-slate-700');
-                const activeTitle = event.currentTarget.querySelector('.font-bold');
-                if (activeTitle) activeTitle.className = 'text-xs font-bold text-amber-300';
-            }
-
-            const memo = document.getElementById('teaMemoText');
-            if (memo) {
-                memo.innerText = `Moi tra ${amount.toLocaleString('vi-VN')}d`;
-            }
-            showToast(`Đã chọn: ${label}`, 'warning', 'sparkles');
-        }
-
-        function copyTeaMemo() {
-            const memo = document.getElementById('teaMemoText');
-            const text = memo ? memo.innerText : 'Moi tra Truyen Dich Viet';
-            navigator.clipboard.writeText(text).then(() => {
-                showToast('Đã sao chép nội dung: "' + text + '"', 'success', 'check');
-            }).catch(() => {
-                showToast('Không thể sao chép tự động', 'error');
-            });
-        }
-
-        // Toast Notification System (Hardware Accelerated Glass Card)
-        function showToast(message, type = 'info', iconName = null, duration = 3000) {
-            const container = document.getElementById('toastContainer');
-            if (!container) return;
-
-            const toast = document.createElement('div');
-            toast.className = 'pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl text-xs font-semibold border transition-all duration-300 opacity-0 transform translate-y-3 backdrop-blur-lg';
-            
-            let bgClass = 'bg-slate-900/95 text-slate-100 border-slate-700 shadow-slate-950/50';
-            let defaultIcon = 'info';
-            let iconColor = 'text-cyan-400';
-
-            if (type === 'success') {
-                bgClass = 'bg-emerald-950/95 text-emerald-100 border-emerald-500/50 shadow-emerald-950/50';
-                defaultIcon = 'check-circle';
-                iconColor = 'text-emerald-400';
-            } else if (type === 'error') {
-                bgClass = 'bg-rose-950/95 text-rose-100 border-rose-500/50 shadow-rose-950/50';
-                defaultIcon = 'alert-triangle';
-                iconColor = 'text-rose-400';
-            } else if (type === 'warning') {
-                bgClass = 'bg-amber-950/95 text-amber-100 border-amber-500/50 shadow-amber-950/50';
-                defaultIcon = 'sparkles';
-                iconColor = 'text-amber-400';
-            }
-
-            toast.className += ' ' + bgClass;
-            const finalIcon = iconName || defaultIcon;
-
-            ui.toastContents(toast, message, finalIcon, iconColor);
-
-            container.appendChild(toast);
-            lucide.createIcons();
-
-            requestAnimationFrame(() => {
-                toast.classList.remove('opacity-0', 'translate-y-3');
-                toast.classList.add('opacity-100', 'translate-y-0');
-            });
-
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-3');
-                setTimeout(() => toast.remove(), 300);
-            }, duration);
-        }
-
-        // Copy STK
-        function copySTK(stk) {
-            navigator.clipboard.writeText(stk).then(() => {
-                showToast('Đã sao chép số tài khoản: ' + stk, 'success', 'check');
-            }).catch(() => {
-                showToast('Không thể sao chép tự động', 'error');
-            });
-        }
-
-        // Favorites Storage
-        function getFavorites() {
-            try {
-                const values = JSON.parse(localStorage.getItem('user_favorites') || '[]');
-                if (!Array.isArray(values)) return [];
-                return values.filter(value => value && Number.isSafeInteger(value.id) && value.id > 0 && typeof value.title === 'string');
-            } catch (e) {
-                return [];
-            }
-        }
-
-        function saveFavorites(favs) {
-            localStorage.setItem('user_favorites', JSON.stringify(favs));
-            updateFavBadge();
-        }
-
-        function updateFavBadge() {
-            const badge = document.getElementById('favCountBadge');
-            const favs = getFavorites();
-            if (badge) badge.innerText = favs.length;
-        }
-
-        function toggleFavoriteNovel(novelId, title, coverUrl, author, totalChap) {
-            const favorites = getFavorites();
-            const isFav = !favorites.some(f => f.id === novelId);
-            const nextFavorites = isFav
-                ? [{ id: novelId, title, cover: coverUrl, author, total: totalChap, savedAt: new Date().toISOString() }, ...favorites]
-                : favorites.filter(f => f.id !== novelId);
-            showToast(isFav ? 'Đã lưu vào Tủ Truyện!' : 'Đã xóa khỏi Tủ Truyện', isFav ? 'success' : 'info');
-            saveFavorites(nextFavorites);
-            updateFavoriteButtonState(novelId, isFav);
-        }
-
-        function updateFavoriteButtonState(novelId, isFav) {
-            const btn = document.getElementById(`btnFavNovel_${novelId}`);
-            if (!btn) return;
-            if (isFav) {
-                btn.classList.add('bg-rose-500', 'text-white', 'border-rose-500', 'shadow-md', 'shadow-rose-500/30');
-                btn.classList.remove('btn-outline', 'text-rose-400');
-                btn.innerHTML = `<i data-lucide="heart" class="w-4 h-4 fill-white animate-pulse"></i> Đã Yêu Thích`;
-            } else {
-                btn.classList.remove('bg-rose-500', 'text-white', 'border-rose-500', 'shadow-md', 'shadow-rose-500/30');
-                btn.classList.add('btn-outline', 'text-rose-400');
-                btn.innerHTML = `<i data-lucide="heart" class="w-4 h-4"></i> Yêu Thích`;
-            }
-            lucide.createIcons();
-        }
-
-        function openFavoritesModal() {
-            const container = document.getElementById('favoritesListContainer');
-            const favs = getFavorites();
-
-            if (favs.length === 0) {
-                container.innerHTML = `
-                    <div class="text-center py-10 text-slate-500 space-y-2">
-                        <i data-lucide="bookmark" class="w-10 h-10 mx-auto opacity-30"></i>
-                        <p class="text-xs">Tủ truyện của bạn đang trống.</p>
-                        <p class="text-[11px] text-slate-600">Nhấn biểu tượng trái tim để lưu lại những bộ truyện yêu thích nhé!</p>
-                    </div>
-                `;
-            } else {
-                container.replaceChildren(...favs.map(f => {
-                    const row = ui.element('div', 'flex items-center justify-between gap-3 p-3 bg-slate-800/80 hover:bg-slate-800 rounded-2xl border border-slate-700 transition-all');
-                    const link = ui.element('a', 'flex items-center gap-3 flex-1 min-w-0');
-                    link.href = `/novel/${f.id}`;
-                    const cover = ui.safeImageURL(f.cover || '');
-                    if (f.cover && cover) {
-                        const image = ui.element('img', 'w-10 h-14 object-cover rounded-xl flex-shrink-0 shadow-sm');
-                        image.src = cover;
-                        image.alt = '';
-                        link.append(image);
-                    }
-                    const details = ui.element('div', 'min-w-0');
-                    details.append(ui.element('h4', 'font-bold text-xs text-slate-200 hover:text-emerald-400 truncate transition-colors', f.title));
-                    details.append(ui.element('span', 'text-[10px] text-slate-400', `${f.author || 'Tác giả'} • ${f.total || 0} ch.`));
-                    link.append(details);
-                    const remove = ui.element('button', 'btn btn-ghost btn-xs btn-circle text-slate-400 hover:text-rose-400', '✕');
-                    remove.type = 'button';
-                    remove.setAttribute('aria-label', `Bỏ yêu thích ${f.title}`);
-                    remove.addEventListener('click', () => {
-                        toggleFavoriteNovel(f.id, f.title, f.cover, f.author, f.total);
-                        openFavoritesModal();
-                    });
-                    row.append(link, remove);
-                    return row;
-                }));
-            }
-            lucide.createIcons();
-            document.getElementById('favorites_modal').showModal();
-        }
-
-        function clearAllFavorites() {
-            if (confirm('Bạn có chắc muốn xóa toàn bộ tủ truyện?')) {
-                saveFavorites([]);
-                openFavoritesModal();
-                showToast('Đã xóa toàn bộ tủ truyện', 'info');
-            }
-        }
-
-        // ==========================================
-        // USER AUTH & CLOUD SYNC ENGINE
-        // ==========================================
-        window.isUserLoggedIn = {{ 'true' if is_user_authenticated else 'false' }};
-
-        function getReadingHistory() {
-            try {
-                const hist = JSON.parse(localStorage.getItem('reading_history') || '{}');
-                return typeof hist === 'object' && hist !== null ? hist : {};
-            } catch {
-                return {};
-            }
-        }
-
-        function saveReadingHistory(history) {
-            localStorage.setItem('reading_history', JSON.stringify(history));
-            try {
-                document.cookie = `tdv_read_history=${encodeURIComponent(JSON.stringify(history))};path=/;max-age=2592000;SameSite=Lax`;
-            } catch (e) {}
-        }
-
-        function updateReadingProgress(novelId, novelTitle, chapterIndex, chapterTitle) {
-            const history = getReadingHistory();
-            history[String(novelId)] = {
-                novel_id: Number(novelId),
-                novel_title: novelTitle,
-                chapter_index: Number(chapterIndex),
-                chapter_title: chapterTitle,
-                updated_at: new Date().toISOString()
-            };
-            saveReadingHistory(history);
-            if (window.isUserLoggedIn) {
-                debouncedSyncUserData();
-            }
-        }
-
-        function getReadingData() {
-            let prefs = {};
-            try {
-                prefs = JSON.parse(localStorage.getItem('reader_prefs') || '{}');
-            } catch (e) {}
-            return {
-                favorites: getFavorites(),
-                reading_history: getReadingHistory(),
-                preferences: prefs
-            };
-        }
-
-        let syncTimeout = null;
-        function debouncedSyncUserData() {
-            clearTimeout(syncTimeout);
-            syncTimeout = setTimeout(() => syncUserData(false), 2000);
-        }
-
-        async function syncUserData(notify = false) {
-            const payload = { data: getReadingData() };
-            try {
-                const res = await fetch('/api/user/sync', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                if (res.ok) {
-                    const result = await res.json();
-                    if (result.data) {
-                        if (result.data.favorites && Array.isArray(result.data.favorites)) {
-                            saveFavorites(result.data.favorites);
-                        }
-                        if (result.data.reading_history && typeof result.data.reading_history === 'object') {
-                            saveReadingHistory(result.data.reading_history);
-                        }
-                        if (result.data.preferences && typeof result.data.preferences === 'object') {
-                            localStorage.setItem('reader_prefs', JSON.stringify(result.data.preferences));
-                        }
-                    }
-                    if (notify) showToast('Đã đồng bộ toàn bộ dữ liệu thành công!', 'success', 'cloud');
-                } else if (notify) {
-                    showToast('Không thể đồng bộ. Vui lòng đăng nhập lại.', 'warning');
-                }
-            } catch (err) {
-                if (notify) showToast('Lỗi kết nối khi đồng bộ', 'error');
-            }
-        }
-
-        function openUserAuthModal(tab = 'login') {
-            switchAuthTab(tab);
-            const modal = document.getElementById('user_auth_modal');
-            if (modal) {
-                modal.showModal();
-                lucide.createIcons();
-            }
-        }
-
-        function switchAuthTab(tab) {
-            const loginForm = document.getElementById('userLoginForm');
-            const regForm = document.getElementById('userRegisterForm');
-            const btnLogin = document.getElementById('tabBtnLogin');
-            const btnReg = document.getElementById('tabBtnRegister');
-            const title = document.getElementById('userAuthModalTitle');
-
-            if (tab === 'login') {
-                if (loginForm) loginForm.classList.remove('hidden');
-                if (regForm) regForm.classList.add('hidden');
-                if (btnLogin) btnLogin.className = 'flex-1 py-1.5 text-xs font-bold rounded-xl transition-all bg-emerald-500 text-slate-950 shadow-sm';
-                if (btnReg) btnReg.className = 'flex-1 py-1.5 text-xs font-semibold rounded-xl text-slate-400 hover:text-white transition-all';
-                if (title) title.innerText = 'Tiên Gia Đăng Nhập';
-            } else {
-                if (loginForm) loginForm.classList.add('hidden');
-                if (regForm) regForm.classList.remove('hidden');
-                if (btnReg) btnReg.className = 'flex-1 py-1.5 text-xs font-bold rounded-xl transition-all bg-emerald-500 text-slate-950 shadow-sm';
-                if (btnLogin) btnLogin.className = 'flex-1 py-1.5 text-xs font-semibold rounded-xl text-slate-400 hover:text-white transition-all';
-                if (title) title.innerText = 'Đăng Ký Đạo Hiệu';
-            }
-            lucide.createIcons();
-        }
-
-        function selectRegAvatar(avatar) {
-            const input = document.getElementById('regAvatar');
-            if (input) input.value = avatar;
-            document.querySelectorAll('.avatar-opt-btn').forEach(b => {
-                if (b.innerText.trim() === avatar) {
-                    b.classList.add('active', 'bg-emerald-500/30', 'border-emerald-500');
-                    b.classList.remove('border-transparent');
-                } else {
-                    b.classList.remove('active', 'bg-emerald-500/30', 'border-emerald-500');
-                    b.classList.add('border-transparent');
-                }
-            });
-        }
-
-        async function handleUserLogin(e) {
-            e.preventDefault();
-            const btn = document.getElementById('btnLoginSubmit');
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<span class="loading loading-spinner loading-xs"></span> Đang đăng nhập...';
-            }
-
-            const username = document.getElementById('loginUsername').value.trim();
-            const password = document.getElementById('loginPassword').value;
-            const initialData = getReadingData();
-
-            try {
-                const res = await fetch('/api/user/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password, initial_data: initialData })
-                });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.detail || 'Đăng nhập không thành công');
-
-                if (data.user && data.user.data) {
-                    if (data.user.data.favorites) saveFavorites(data.user.data.favorites);
-                    if (data.user.data.reading_history) saveReadingHistory(data.user.data.reading_history);
-                    if (data.user.data.preferences) localStorage.setItem('reader_prefs', JSON.stringify(data.user.data.preferences));
-                }
-
-                showToast(`Chào mừng đạo hữu ${data.user.display_name || data.user.username}!`, 'success', 'sparkles');
-                setTimeout(() => window.location.reload(), 500);
-            } catch (err) {
-                showToast(err.message, 'error');
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = '<i data-lucide="log-in" class="w-4 h-4"></i> Đăng Nhập';
-                    lucide.createIcons();
-                }
-            }
-        }
-
-        async function handleUserRegister(e) {
-            e.preventDefault();
-            const btn = document.getElementById('btnRegSubmit');
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<span class="loading loading-spinner loading-xs"></span> Đang tạo tài khoản...';
-            }
-
-            const username = document.getElementById('regUsername').value.trim();
-            const password = document.getElementById('regPassword').value;
-            const displayName = document.getElementById('regDisplayName').value.trim();
-            const avatar = document.getElementById('regAvatar').value;
-            const initialData = getReadingData();
-
-            try {
-                const res = await fetch('/api/user/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password, display_name: displayName, avatar, initial_data: initialData, turnstile_token: document.querySelector('#userRegisterForm [name="cf-turnstile-response"]')?.value || '' })
-                });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.detail || 'Đăng ký không thành công');
-
-                showToast(`Chúc mừng ${data.user.display_name || data.user.username} đã bước vào tiên lộ!`, 'success', 'sparkles');
-                setTimeout(() => window.location.reload(), 500);
-            } catch (err) {
-                showToast(err.message, 'error');
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i> Tạo Tài Khoản & Đồng Bộ';
-                    lucide.createIcons();
-                }
-            }
-        }
-
-        async function handleUserLogout() {
-            try {
-                await fetch('/api/user/logout', { method: 'POST' });
-                // Chapters cached for offline reading may carry this reader's name: drop them.
-                if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'clear' });
-                showToast('Đã đăng xuất thành công!', 'info');
-                setTimeout(() => window.location.reload(), 400);
-            } catch (err) {
-                window.location.reload();
-            }
-        }
-
-        // Xianxia Spirit Particles Canvas Engine (Linh Khí & Tinh Thể Tu Chân 60fps)
-        (function initXianxiaCanvas() {
-            const canvas = document.getElementById('xianxiaCanvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            let width, height;
-            let particles = [];
-            const particleCount = window.innerWidth < 768 ? 25 : 45;
-            let mouseX = -1000, mouseY = -1000;
-
-            function resize() {
-                width = canvas.width = window.innerWidth;
-                height = canvas.height = window.innerHeight;
-            }
-            window.addEventListener('resize', resize);
-            resize();
-
-            window.addEventListener('mousemove', (e) => {
-                mouseX = e.clientX;
-                mouseY = e.clientY;
-            });
-            window.addEventListener('mouseleave', () => {
-                mouseX = -1000;
-                mouseY = -1000;
-            });
-
-            const colors = [
-                { r: 245, g: 158, b: 11 },   // Amber Gold
-                { r: 16, g: 185, b: 129 },   // Jade Emerald
-                { r: 6, g: 182, b: 212 },    // Cyan Spirit
-                { r: 251, g: 191, b: 36 },   // Warm Starlight
-                { r: 52, g: 211, b: 153 }    // Mint Jade
-            ];
-
-            class Particle {
-                constructor() {
-                    this.reset(true);
-                }
-                reset(init = false) {
-                    this.x = Math.random() * width;
-                    this.y = init ? Math.random() * height : height + 10;
-                    this.radius = Math.random() * 2 + 1;
-                    this.baseSpeedY = Math.random() * 0.4 + 0.15;
-                    this.speedY = this.baseSpeedY;
-                    this.speedX = (Math.random() - 0.5) * 0.3;
-                    this.color = colors[Math.floor(Math.random() * colors.length)];
-                    this.alpha = Math.random() * 0.5 + 0.2;
-                    this.maxAlpha = Math.random() * 0.6 + 0.3;
-                    this.alphaSpeed = Math.random() * 0.015 + 0.005;
-                    this.alphaDir = 1;
-                    this.wobbleSpeed = Math.random() * 0.02 + 0.01;
-                    this.wobbleAngle = Math.random() * Math.PI * 2;
-                }
-                update() {
-                    this.wobbleAngle += this.wobbleSpeed;
-                    this.x += this.speedX + Math.sin(this.wobbleAngle) * 0.35;
-                    this.y -= this.speedY;
-
-                    // Mouse proximity interaction (gentle repulsion)
-                    const dx = this.x - mouseX;
-                    const dy = this.y - mouseY;
-                    const dist = Math.sqrt(dx * dx + dy * dy);
-                    if (dist < 120) {
-                        const force = (120 - dist) / 120;
-                        this.x += (dx / (dist || 1)) * force * 1.5;
-                        this.y += (dy / (dist || 1)) * force * 1.5;
-                    }
-
-                    // Twinkle
-                    this.alpha += this.alphaSpeed * this.alphaDir;
-                    if (this.alpha >= this.maxAlpha) {
-                        this.alphaDir = -1;
-                    } else if (this.alpha <= 0.1) {
-                        this.alphaDir = 1;
-                    }
-
-                    if (this.y < -10 || this.x < -10 || this.x > width + 10) {
-                        this.reset();
-                    }
-                }
-                draw() {
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-                    ctx.fillStyle = `rgba(${this.color.r}, ${this.color.g}, ${this.color.b}, ${this.alpha})`;
-                    ctx.shadowBlur = this.radius * 6;
-                    ctx.shadowColor = `rgba(${this.color.r}, ${this.color.g}, ${this.color.b}, 0.8)`;
-                    ctx.fill();
-                    ctx.restore();
-                }
-            }
-
-            for (let i = 0; i < particleCount; i++) {
-                particles.push(new Particle());
-            }
-
-            let isRunning = true;
-            document.addEventListener('visibilitychange', () => {
-                isRunning = !document.hidden;
-                if (isRunning) requestAnimationFrame(loop);
-            });
-
-            function loop() {
-                if (!isRunning) return;
-                ctx.clearRect(0, 0, width, height);
-                for (let i = 0; i < particles.length; i++) {
-                    particles[i].update();
-                    particles[i].draw();
-                }
-                requestAnimationFrame(loop);
-            }
-            requestAnimationFrame(loop);
-        })();
-
-        // Init on load
-        document.addEventListener('DOMContentLoaded', () => {
-            updateFavBadge();
-            if (window.location.hash === '#donate') {
-                setTimeout(() => openDonateModal(), 100);
-            }
-        });
-    </script>
+    <script src="/static/js/site.js"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

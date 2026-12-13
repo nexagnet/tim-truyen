@@ -1,763 +1,97 @@
 {% extends "admin/admin_base.html" %}
 
-{% block title %}Trung Tâm Quản Trị Thông Minh - Truyện Dịch Việt{% endblock %}
+{% block title %}Tổng quan{% endblock %}
+{% block heading %}Tổng quan{% endblock %}
+{% block subheading %}<p>Những gì đang chờ bạn và tình trạng dịch hôm nay.</p>{% endblock %}
 
 {% block content %}
-<div class="space-y-7">
-    <!-- Header Hero -->
-    <div class="glass-card p-6 sm:p-8 rounded-3xl border border-slate-800 shadow-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-5 relative overflow-hidden">
-        <div class="absolute -right-20 -top-20 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-        <div class="relative z-10 space-y-1.5 max-w-2xl">
-            <div class="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 rounded-full text-xs font-bold">
-                <i data-lucide="cpu" class="w-3.5 h-3.5 animate-spin" style="animation-duration: 6s;"></i>
-                <span>Hệ Thống Quản Trị Thông Minh & Tự Động Hóa 24/7</span>
-            </div>
-            <h1 class="text-2xl sm:text-3xl font-black tracking-tight font-heading text-slate-100">
-                Trung Tâm Quản Trị Dịch Thuật & Đồng Bộ
-            </h1>
-            <p class="text-xs text-slate-400 leading-relaxed">
-                Tự động quét nguồn nguyên tác tiếng Trung 24/7, phân tích ưu tiên dịch theo độc giả yêu cầu và điều phối luồng dịch DeepSeek AI song song.
-            </p>
-        </div>
-
-        <div class="flex flex-wrap gap-2.5 relative z-10 flex-shrink-0">
-            <button onclick="document.getElementById('add_novel_modal').showModal()" class="btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white btn-sm gap-2 rounded-2xl font-bold border-none shadow-lg shadow-emerald-500/25 transition-all hover:scale-105">
-                <i data-lucide="plus-circle" class="w-4 h-4"></i> Thêm Link Cào
-            </button>
-            <button onclick="document.getElementById('discover_modal').showModal()" class="btn btn-outline border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10 hover:border-cyan-400 btn-sm gap-2 rounded-2xl font-bold transition-all">
-                <i data-lucide="compass" class="w-4 h-4"></i> Nạp Truyện Hot BXH
-            </button>
-        </div>
+{% set used_pct = ((tokens_today / token_limit * 100) if token_limit else 0) | round(1) %}
+<section class="a-stats" aria-label="Số liệu chính">
+    <div class="a-stat">
+        <div class="label">Truyện trong kho</div>
+        <div class="value" data-stat="novels">{{ novel_count | grouped }}</div>
+        <div class="hint">{{ total_chapters_all | grouped }} chương gốc</div>
     </div>
-
-    <!-- 3 Core Tabs Navigation -->
-    <div class="flex bg-slate-900/90 backdrop-blur-xl p-1.5 rounded-2xl border border-slate-800 shadow-lg max-w-2xl gap-1">
-        <button onclick="switchTab('tabLibrary')" id="navTabLibrary" class="flex-1 btn btn-xs sm:btn-sm bg-emerald-500 text-white border-none rounded-xl font-bold text-xs gap-2 transition-all">
-            <i data-lucide="library" class="w-4 h-4"></i> Kho Truyện
-        </button>
-        <button onclick="switchTab('tabBatch')" id="navTabBatch" class="flex-1 btn btn-xs sm:btn-sm btn-ghost text-slate-400 hover:text-white rounded-xl font-bold text-xs gap-2 transition-all">
-            <i data-lucide="list-todo" class="w-4 h-4"></i> Dịch Hàng Loạt
-            <span id="batchQueueBadge" class="badge badge-xs bg-slate-800 text-emerald-400 border border-emerald-500/40 px-1.5">{{ batch_status.queue_length }}</span>
-        </button>
-        <button onclick="switchTab('tabSync')" id="navTabSync" class="flex-1 btn btn-xs sm:btn-sm btn-ghost text-slate-400 hover:text-white rounded-xl font-bold text-xs gap-2 transition-all">
-            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Tự Động Quét 24/7
-        </button>
+    <div class="a-stat">
+        <div class="label">Chương đã dịch</div>
+        <div class="value" data-stat="translated">{{ total_translated_all | grouped }}</div>
+        <div class="a-bar" role="progressbar" aria-label="Tỉ lệ chương đã dịch" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ((total_translated_all / total_chapters_all * 100) if total_chapters_all else 0) | round(1) }}"><span style="width: {{ ((total_translated_all / total_chapters_all * 100) if total_chapters_all else 0) | round(2) }}%"></span></div>
     </div>
-
-    <!-- ======================================================== -->
-    <!-- TAB 1: KHO TRUYỆN & THAO TÁC HÀNG LOẠT (LIBRARY & BULK) -->
-    <!-- ======================================================== -->
-    <div id="tabLibrary" class="space-y-6">
-        <!-- Stats Summary -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="glass-card p-5 rounded-3xl border border-slate-800 shadow-lg flex flex-col justify-between space-y-2">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tổng số truyện</span>
-                <span class="text-3xl font-black text-emerald-400 font-mono">{{ novels|length }}</span>
-                <span class="text-[10px] text-slate-500">Đang theo dõi</span>
-            </div>
-            <div class="glass-card p-5 rounded-3xl border border-slate-800 shadow-lg flex flex-col justify-between space-y-2">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tổng số chương Raw</span>
-                <span class="text-3xl font-black text-cyan-400 font-mono">{{ total_chapters_all }}</span>
-                <span class="text-[10px] text-slate-500">Đã nạp tự động</span>
-            </div>
-            <div class="glass-card p-5 rounded-3xl border border-slate-800 shadow-lg flex flex-col justify-between space-y-2">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Đã dịch Tiếng Việt</span>
-                <span class="text-3xl font-black text-emerald-300 font-mono">{{ total_translated_all }}</span>
-                <span class="text-[10px] text-slate-500">Chương hoàn tất</span>
-            </div>
-            <div class="glass-card p-5 rounded-3xl border border-slate-800 shadow-lg flex flex-col justify-between space-y-2">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Độc giả yêu cầu dịch</span>
-                {% set total_req = 0 %}
-                {% for n in novels %}{% set total_req = total_req + (n.request_count or 0) %}{% endfor %}
-                <span class="text-3xl font-black text-amber-400 font-mono">🚀 {{ total_req }}</span>
-                <span class="text-[10px] text-slate-500">Lượt vote ưu tiên</span>
-            </div>
-        </div>
-
-        <!-- Bulk Action Floating Toolbar (Appears on selection) -->
-        <div id="bulkToolbar" class="hidden glass-card bg-emerald-950/90 border border-emerald-500/40 p-4 rounded-2xl shadow-2xl flex flex-row items-center justify-between gap-3 animate-spring-in">
-            <div class="flex items-center gap-2 text-xs font-bold text-emerald-200">
-                <i data-lucide="check-square" class="w-4 h-4 text-emerald-400"></i>
-                <span>Đã chọn <strong id="selectedCount" class="text-white">0</strong> bộ truyện</span>
-            </div>
-            <div class="flex items-center gap-2">
-                <button onclick="handleBulkTranslateSelected()" class="btn btn-xs bg-emerald-500 hover:bg-emerald-600 text-white border-none font-bold rounded-xl gap-1">
-                    <i data-lucide="play" class="w-3.5 h-3.5"></i> Dịch Hàng Loạt Đã Chọn
-                </button>
-                <button onclick="handleBulkSyncSelected()" class="btn btn-xs btn-outline border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/20 font-bold rounded-xl gap-1">
-                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Đồng Bộ Nguồn Đã Chọn
-                </button>
-            </div>
-        </div>
-
-        <!-- Novels Table -->
-        <div class="glass-card rounded-3xl p-5 sm:p-7 space-y-4 shadow-xl">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
-                <h2 class="font-extrabold text-base md:text-lg flex items-center gap-2 font-heading text-slate-100">
-                    <i data-lucide="book-marked" class="w-5 h-5 text-emerald-400"></i>
-                    Quản Lý Kho Truyện & Đồng Bộ Nguồn
-                </h2>
-                <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <input type="text" id="adminNovelSearch" onkeyup="filterAdminNovels()" placeholder="Tìm tên truyện, tác giả..." class="input input-sm w-full sm:w-64 rounded-2xl bg-slate-900 border-slate-700 text-slate-200 text-xs focus:border-emerald-500" />
-                </div>
-            </div>
-
-            <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
-                <table class="table table-sm w-full text-xs">
-                    <thead>
-                        <tr class="bg-slate-800/90 text-slate-300 font-bold border-b border-slate-700/80">
-                            <th class="w-10 text-center">
-                                <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this)" class="checkbox checkbox-xs checkbox-primary" />
-                            </th>
-                            <th>Tác Phẩm</th>
-                            <th>Nguồn & Tác Giả</th>
-                            <th class="w-44">Tiến Độ Dịch</th>
-                            <th class="w-32 text-center">Độc Giả Vote</th>
-                            <th class="text-right">Thao Tác Quản Trị</th>
-                        </tr>
-                    </thead>
-                    <tbody id="adminNovelTable" class="divide-y divide-slate-800">
-                        {% for novel in novels %}
-                        {% set pct = (novel.translated_chapters / novel.total_chapters * 100) if novel.total_chapters > 0 else 0 %}
-                        <tr class="hover:bg-slate-800/50 admin-novel-row transition-colors" data-search="{{ novel.title }} {{ novel.title_vi or '' }} {{ novel.author or '' }}" data-id="{{ novel.id }}">
-                            <td class="text-center">
-                                <input type="checkbox" class="checkbox checkbox-xs novel-select-item" value="{{ novel.id }}" onchange="updateSelectedCount()" />
-                            </td>
-                            <td>
-                                <div class="flex items-center gap-3">
-                                    {% if novel.cover_url %}
-                                    <img src="{{ novel.cover_url }}" alt="{{ novel.title }}" class="w-10 h-14 object-cover rounded-xl bg-slate-800 flex-shrink-0 border border-slate-700" />
-                                    {% else %}
-                                    <div class="w-10 h-14 bg-slate-800 rounded-xl flex items-center justify-center text-xs flex-shrink-0 text-emerald-400 border border-slate-700">
-                                        <i data-lucide="book" class="w-5 h-5"></i>
-                                    </div>
-                                    {% endif %}
-                                    <div class="min-w-0">
-                                        <a href="/admin/novel/{{ novel.id }}" class="font-bold text-sm text-slate-100 hover:text-emerald-400 transition-colors line-clamp-1">
-                                            {{ novel.title_vi or novel.title }}
-                                        </a>
-                                        <span class="text-[11px] text-slate-400 font-mono block truncate max-w-xs">Gốc: {{ novel.title }}</span>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <span class="font-semibold block truncate max-w-[120px] text-slate-200">{{ novel.author or 'Chưa rõ' }}</span>
-                                <span class="badge bg-slate-800 text-slate-400 border-slate-700 badge-xs text-[10px] uppercase font-mono">{{ novel.source_name }}</span>
-                            </td>
-                            <td>
-                                <div class="space-y-1">
-                                    <div class="flex justify-between text-[11px]">
-                                        <span class="font-semibold text-emerald-400">{{ novel.translated_chapters }} / {{ novel.total_chapters }} ch.</span>
-                                        <span class="font-bold font-mono text-slate-300">{{ pct|round(1) }}%</span>
-                                    </div>
-                                    <div class="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
-                                        <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full" style="width: {{ pct }}%"></div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="text-center">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <span class="badge bg-amber-950/80 text-amber-300 border-amber-500/40 badge-xs font-bold gap-0.5" title="Số lượt yêu cầu dịch">
-                                        🚀 {{ novel.request_count or 0 }}
-                                    </span>
-                                    <span class="badge bg-rose-950/80 text-rose-300 border-rose-500/40 badge-xs font-bold gap-0.5" title="Số lượt yêu thích">
-                                        ❤️ {{ novel.favorite_count or 0 }}
-                                    </span>
-                                </div>
-                            </td>
-                            <td class="text-right space-x-1">
-                                <button onclick="handleSyncSingle({{ novel.id }})" class="btn btn-xs btn-ghost text-slate-300 hover:text-emerald-400 gap-1 rounded-xl" title="Đồng bộ chương mới ngay">
-                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i> Đồng bộ
-                                </button>
-                                <a href="/admin/novel/{{ novel.id }}" class="btn btn-xs bg-emerald-500 hover:bg-emerald-600 text-white gap-1 font-bold rounded-xl border-none shadow-sm">
-                                    <i data-lucide="cpu" class="w-3 h-3"></i> Phòng Dịch
-                                </a>
-                                <button onclick="handleDeleteNovel({{ novel.id }})" class="btn btn-xs btn-ghost text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl" title="Xóa truyện">
-                                    <i data-lucide="trash-2" class="w-3 h-3"></i>
-                                </button>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+    <div class="a-stat">
+        <div class="label">Lượt độc giả yêu cầu dịch</div>
+        <div class="value" data-total-requests>{{ total_requests | grouped }}</div>
+        <div class="hint">{{ requested_waiting }} truyện có yêu cầu còn chương chưa dịch</div>
     </div>
-
-    <!-- ======================================================== -->
-    <!-- TAB 2: DỊCH HÀNG LOẠT THÔNG MINH (BATCH TRANSLATION) -->
-    <!-- ======================================================== -->
-    <div id="tabBatch" class="hidden space-y-6">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Batch Controller Settings (5 cols) -->
-            <div class="lg:col-span-5 glass-card rounded-3xl p-6 space-y-4 shadow-xl">
-                <h3 class="font-extrabold text-base flex items-center gap-2 border-b border-slate-800 pb-3 font-heading text-slate-100">
-                    <i data-lucide="sliders" class="w-5 h-5 text-emerald-400"></i>
-                    Thiết Lập Chiến Lược Dịch Hàng Loạt
-                </h3>
-
-                <form id="batchConfigForm" onsubmit="handleStartBatchQueue(event)" class="space-y-4">
-                    <div class="form-control space-y-1">
-                        <label class="text-xs font-bold text-slate-300">Chính sách ưu tiên dịch thông minh:</label>
-                        <select id="batchPolicy" class="select select-bordered select-sm text-xs rounded-xl bg-slate-900 border-slate-700 text-slate-200">
-                            <option value="request_priority" selected>🎯 Ưu tiên theo lượt Độc Giả Yêu Cầu (Tự Động)</option>
-                            <option value="all_pending">⚡ Dịch toàn bộ chương còn thiếu theo thứ tự</option>
-                            <option value="round_robin">🔄 Dịch xoay vòng (Mỗi truyện N chương)</option>
-                        </select>
-                        <label class="text-[10px] text-slate-400">
-                            *Tự động đưa các bộ truyện được yêu cầu nhiều nhất lên đầu hàng đợi dịch thuật.
-                        </label>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3">
-                        <div class="form-control space-y-1">
-                            <label class="text-xs font-bold text-slate-300">Số luồng dịch:</label>
-                            <select id="batchConcurrency" class="select select-bordered select-sm text-xs rounded-xl bg-slate-900 border-slate-700 text-slate-200">
-                                <option value="2">2 luồng</option>
-                                <option value="3" selected>3 luồng (Khuyên dùng)</option>
-                                <option value="5">5 luồng (Tốc độ cao)</option>
-                            </select>
-                        </div>
-                        <div class="form-control space-y-1">
-                            <label class="text-xs font-bold text-slate-300">Giới hạn ch./truyện:</label>
-                            <input type="number" id="batchLimitPerNovel" placeholder="Để trống: Toàn bộ" min="1" class="input input-bordered input-sm text-xs rounded-xl bg-slate-900 border-slate-700 text-slate-200" />
-                        </div>
-                    </div>
-
-                    <div class="pt-2 flex flex-wrap gap-2">
-                        <button type="submit" id="btnStartBatch" class="btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white btn-sm flex-1 gap-1.5 font-bold rounded-2xl border-none shadow-md shadow-emerald-500/20">
-                            <i data-lucide="play" class="w-4 h-4"></i> Khởi Động Hàng Đợi
-                        </button>
-                        <button type="button" onclick="handlePauseBatch()" class="btn btn-warning btn-sm gap-1 rounded-2xl">
-                            <i data-lucide="pause" class="w-4 h-4"></i> Tạm Dừng
-                        </button>
-                        <button type="button" onclick="handleStopBatch()" class="btn btn-error btn-sm gap-1 rounded-2xl">
-                            <i data-lucide="square" class="w-4 h-4"></i> Dừng Hẳn
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Live Batch Queue Monitor (7 cols) -->
-            <div class="lg:col-span-7 glass-card rounded-3xl p-6 space-y-4 shadow-xl">
-                <div class="flex justify-between items-center border-b border-slate-800 pb-3">
-                    <h3 class="font-extrabold text-base flex items-center gap-2 font-heading text-slate-100">
-                        <i data-lucide="list-ordered" class="w-5 h-5 text-cyan-400"></i>
-                        Trạng Thái Hàng Đợi Dịch Hàng Loạt
-                    </h3>
-                    <button onclick="refreshBatchStatus()" class="btn btn-ghost btn-xs gap-1 text-[11px] text-slate-400 hover:text-white rounded-xl">
-                        <i data-lucide="refresh-cw" class="w-3 h-3"></i> Làm mới
-                    </button>
-                </div>
-
-                <!-- Current Active Novel Banner -->
-                <div class="p-4 bg-slate-800/70 rounded-2xl border border-slate-700/60 space-y-2">
-                    <div class="flex justify-between items-center text-xs">
-                        <span class="text-slate-400 font-medium">Đang xử lý hiện tại:</span>
-                        <span id="batchCurrentStatus" class="badge bg-emerald-950 text-emerald-400 border-emerald-500/40 badge-xs font-bold py-2">
-                            {{ 'Đang chạy' if batch_status.is_running else 'Đang rảnh' }}
-                        </span>
-                    </div>
-                    <h4 id="batchCurrentNovel" class="font-extrabold text-sm text-emerald-400 font-heading">
-                        {{ batch_status.current_novel_title or 'Chưa có tác phẩm nào trong hàng đợi' }}
-                    </h4>
-                </div>
-
-                <!-- Live Batch Queue Table -->
-                <div class="overflow-x-auto max-h-56 border border-slate-800 rounded-2xl bg-slate-900/60">
-                    <table class="table table-xs w-full">
-                        <thead>
-                            <tr class="bg-slate-800 text-slate-300 font-bold">
-                                <th>#</th>
-                                <th>Tác Phẩm</th>
-                                <th>Chương Chờ</th>
-                                <th>Yêu Cầu 🚀</th>
-                                <th class="text-right">Trạng Thái</th>
-                            </tr>
-                        </thead>
-                        <tbody id="batchQueueTableBody" class="divide-y divide-slate-800">
-                            {% if batch_status.queue %}
-                                {% for item in batch_status.queue %}
-                                <tr>
-                                    <td class="font-mono text-slate-400">{{ loop.index }}</td>
-                                    <td class="font-bold text-xs text-slate-200">{{ item.title }}</td>
-                                    <td>{{ item.pending_chapters }} ch.</td>
-                                    <td><span class="badge bg-amber-950 text-amber-400 border-amber-500/40 badge-xs font-bold">{{ item.request_count }}</span></td>
-                                    <td class="text-right">
-                                        <span class="badge bg-slate-800 text-slate-400 border-slate-700 badge-xs">{{ item.status }}</span>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            {% else %}
-                                <tr>
-                                    <td colspan="5" class="text-center py-8 text-slate-400 italic">Hàng đợi đang trống. Chọn truyện ở Tab 1 hoặc khởi động hàng đợi bên trái.</td>
-                                </tr>
-                            {% endif %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+    <div class="a-stat">
+        <div class="label">Token dịch hôm nay</div>
+        <div class="value">{{ tokens_today | grouped }} <small>/ {{ token_limit | grouped }}</small></div>
+        <div class="a-bar {{ 'red' if used_pct >= 90 else ('amber' if used_pct >= 60 else '') }}" role="progressbar" aria-label="Đã dùng hạn mức token hôm nay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ used_pct }}"><span style="width: {{ [used_pct, 100] | min }}%"></span></div>
+        <div class="hint">Hạn mức tự đặt lại lúc 7:00 sáng (0:00 UTC)</div>
     </div>
+</section>
 
-    <!-- ======================================================== -->
-    <!-- TAB 3: TỰ ĐỘNG ĐỒNG BỘ 24/7 (CONTINUOUS AUTO-UPDATER & LOGS) -->
-    <!-- ======================================================== -->
-    <div id="tabSync" class="hidden space-y-6">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Sync Config Panel -->
-            <div class="glass-card rounded-3xl p-6 space-y-4 shadow-xl">
-                <h3 class="font-extrabold text-base flex items-center gap-2 border-b border-slate-800 pb-3 font-heading text-slate-100">
-                    <i data-lucide="settings-2" class="w-5 h-5 text-emerald-400"></i>
-                    Cấu Hình Quét Nguồn 24/7
-                </h3>
-
-                <form onsubmit="handleSaveSyncConfig(event)" class="space-y-4">
-                    <div class="form-control space-y-1">
-                        <label class="text-xs font-bold text-slate-300">Chu kỳ quét tự động:</label>
-                        <select id="syncIntervalMinutes" class="select select-bordered select-sm text-xs rounded-xl bg-slate-900 border-slate-700 text-slate-200">
-                            <option value="5">Mỗi 5 phút (Tức thì)</option>
-                            <option value="15">Mỗi 15 phút</option>
-                            <option value="30" selected>Mỗi 30 phút (Khuyên dùng)</option>
-                            <option value="60">Mỗi 1 giờ</option>
-                        </select>
-                    </div>
-
-                    <div class="bg-slate-800/70 p-3.5 rounded-2xl space-y-2 border border-slate-700/60">
-                        <div class="flex justify-between items-center">
-                            <span class="text-xs font-bold text-slate-300">Trạng thái công tắc:</span>
-                            <button type="button" onclick="handleToggleAutoUpdater()" class="btn btn-xs {{ 'bg-emerald-500 text-white border-none' if auto_updater_enabled else 'btn-outline border-slate-600 text-slate-400' }} rounded-xl">
-                                {{ 'Đang BẬT' if auto_updater_enabled else 'Đang TẮT' }}
-                            </button>
-                        </div>
-                        <p class="text-[10px] text-slate-400">
-                            *Tự động phát hiện khi tác giả ra chương mới và nạp raw vào database.
-                        </p>
-                    </div>
-
-                    <div class="pt-2 space-y-2">
-                        <button type="submit" class="btn bg-emerald-500 hover:bg-emerald-600 text-white btn-sm w-full rounded-2xl font-bold border-none shadow-md shadow-emerald-500/20">
-                            Lưu Cấu Hình
-                        </button>
-                        <button type="button" onclick="handleSyncAllNow()" id="btnSyncAllNow" class="btn btn-outline border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10 hover:border-cyan-400 btn-sm w-full rounded-2xl font-bold gap-1.5">
-                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Quét Toàn Bộ Thư Viện Ngay
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Sync Live Logs Monitor -->
-            <div class="lg:col-span-2 glass-card rounded-3xl p-6 space-y-4 shadow-xl">
-                <div class="flex justify-between items-center border-b border-slate-800 pb-3">
-                    <h3 class="font-extrabold text-base flex items-center gap-2 font-heading text-slate-100">
-                        <i data-lucide="activity" class="w-5 h-5 text-emerald-400"></i>
-                        Nhật Ký Đồng Bộ Chương Mới Thời Gian Thực
-                    </h3>
-                    <button onclick="refreshSyncLogs()" class="btn btn-ghost btn-xs gap-1 text-[11px] text-slate-400 hover:text-white rounded-xl">
-                        <i data-lucide="rotate-cw" class="w-3 h-3"></i> Tải lại
-                    </button>
-                </div>
-
-                <div class="overflow-x-auto max-h-80 border border-slate-800 rounded-2xl bg-slate-900/60">
-                    <table class="table table-xs w-full font-mono">
-                        <thead>
-                            <tr class="bg-slate-800 text-slate-300 font-bold">
-                                <th>Thời Gian</th>
-                                <th>Tác Phẩm</th>
-                                <th>Chương Mới</th>
-                                <th>Chi Tiết</th>
-                                <th class="text-right">Trạng Thái</th>
-                            </tr>
-                        </thead>
-                        <tbody id="syncLogsTableBody" class="divide-y divide-slate-800">
-                            {% if sync_logs %}
-                                {% for log in sync_logs|reverse %}
-                                <tr>
-                                    <td class="text-slate-500 text-[10px]">{{ log.time }}</td>
-                                    <td class="font-bold text-xs text-slate-200">{{ log.novel_title }}</td>
-                                    <td>
-                                        {% if log.new_chapters > 0 %}
-                                        <span class="badge bg-emerald-950 text-emerald-400 border-emerald-500/40 badge-xs font-bold">+{{ log.new_chapters }} ch.</span>
-                                        {% else %}
-                                        <span class="text-slate-600">0</span>
-                                        {% endif %}
-                                    </td>
-                                    <td class="text-[11px] truncate max-w-xs text-slate-300">{{ log.message }}</td>
-                                    <td class="text-right">
-                                        <span class="badge badge-xs {{ 'bg-emerald-950 text-emerald-400 border-emerald-500/40' if log.status == 'success' else 'bg-slate-800 text-slate-400 border-slate-700' }}">
-                                            {{ log.status }}
-                                        </span>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            {% else %}
-                                <tr>
-                                    <td colspan="5" class="text-center py-10 text-slate-400 italic">Chưa có nhật ký quét. Bấm nút "Quét Toàn Bộ Thư Viện Ngay" để chạy.</td>
-                                </tr>
-                            {% endif %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+{% if total_translated_all == 0 %}
+<section class="a-empty" aria-labelledby="empty-title">
+    <div>
+        <h2 id="empty-title">Chưa có chương nào được dịch</h2>
+        <p>Bạn có thể dịch thử vài chương của truyện được yêu cầu nhiều nhất để xem chất lượng và chi phí trước khi dịch nhiều.</p>
     </div>
+    <div class="a-actions">
+        {% if top_requested %}<a class="a-btn amber" href="/admin/novel/{{ top_requested[0].id }}?thu=5">Dịch thử 5 chương</a>
+        {% elif novels %}<a class="a-btn amber" href="/admin/novel/{{ novels[0].id }}?thu=5">Dịch thử 5 chương</a>{% endif %}
+        <a class="a-btn" href="/admin/library">Xem kho truyện</a>
+    </div>
+</section>
+{% endif %}
+
+<div class="a-grid cols-2">
+    <section class="a-card" aria-labelledby="todo-title">
+        <h2 id="todo-title">Việc cần bạn</h2>
+        <ul class="a-list">
+            {% if pending_proposals %}
+            <li><a class="row-link" href="/admin/proposals"><span class="a-tag amber">{{ pending_proposals }}</span><span class="grow"><span class="title">Đề xuất từ radar đang chờ duyệt</span><span class="sub">Duyệt hoặc loại trước khi nạp vào kho.</span></span><i data-lucide="chevron-right" class="ico faint" aria-hidden="true"></i></a></li>
+            {% endif %}
+            {% if requested_waiting %}
+            <li><a class="row-link" href="/admin/library?loc=co-yeu-cau"><span class="a-tag blue">{{ requested_waiting }}</span><span class="grow"><span class="title">Truyện độc giả yêu cầu còn chương chưa dịch</span><span class="sub">Chọn truyện rồi thêm vào hàng đợi dịch.</span></span><i data-lucide="chevron-right" class="ico faint" aria-hidden="true"></i></a></li>
+            {% endif %}
+            {% if error_chapters %}
+            <li><a class="row-link" href="/admin/library?loc=dang-dich"><span class="a-tag red">{{ error_chapters }}</span><span class="grow"><span class="title">Chương dịch lỗi</span><span class="sub">Mở phòng dịch của truyện để dịch lại chương lỗi.</span></span><i data-lucide="chevron-right" class="ico faint" aria-hidden="true"></i></a></li>
+            {% endif %}
+            {% if not pending_proposals and not requested_waiting and not error_chapters %}
+            <li class="muted">Không có việc nào đang chờ bạn.</li>
+            {% endif %}
+        </ul>
+    </section>
+
+    <section class="a-card" aria-labelledby="top-title">
+        <div class="a-card-head">
+            <h2 id="top-title">Độc giả yêu cầu nhiều nhất</h2>
+            <span class="muted">Tổng <b class="mono">{{ total_requests | grouped }}</b> lượt</span>
+        </div>
+        {% if top_requested %}
+        <ol class="a-list">
+            {% for n in top_requested %}
+            <li><a class="row-link" href="/admin/novel/{{ n.id }}">
+                <span class="mono faint">{{ loop.index }}</span>
+                <span class="grow"><span class="title">{{ n.title_vi or n.title }}</span><span class="sub">Đã dịch {{ n.translated_chapters or 0 }}/{{ n.total_chapters or 0 }} chương</span></span>
+                <span class="a-tag amber mono">{{ n.request_count | grouped }}</span>
+            </a></li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <p class="muted">Chưa có độc giả nào bấm yêu cầu dịch.</p>
+        {% endif %}
+    </section>
 </div>
 
-<!-- Modal Thêm Truyện Mới (Spring-in) -->
-<dialog id="add_novel_modal" class="modal modal-bottom sm:modal-middle">
-    <div class="modal-box bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 max-w-lg rounded-3xl p-6 shadow-2xl space-y-4 animate-spring-in">
-        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3">
-            <h3 class="font-extrabold text-lg flex items-center gap-2 text-emerald-400 font-heading">
-                <i data-lucide="download-cloud" class="w-5 h-5"></i>
-                Thêm & Cào Truyện Tự Động
-            </h3>
-            <button onclick="document.getElementById('add_novel_modal').close()" class="btn btn-ghost btn-xs btn-circle text-slate-400 hover:text-white">✕</button>
-        </div>
-        
-        <p class="text-xs text-slate-300 leading-relaxed">
-            Nhập đường dẫn mục lục hoặc trang giới thiệu từ <strong class="text-emerald-400">Piaotian (飘天)</strong> hoặc <strong class="text-cyan-400">Biquge (笔趣阁)</strong>.
-        </p>
-
-        <form id="addNovelForm" onsubmit="handleAddNovel(event)" class="space-y-4 mt-2">
-            <div class="form-control space-y-1">
-                <label class="text-xs font-bold text-slate-300">Đường dẫn truyện (URL):</label>
-                <input type="text" id="novelUrl" required 
-                    placeholder="VD: https://www.piaotia.com/html/15/15701/index.html" 
-                    class="input input-sm w-full font-mono text-xs rounded-2xl bg-slate-800 border-slate-700 text-slate-200 focus:border-emerald-500" 
-                    value="https://www.piaotia.com/html/15/15701/index.html" />
-            </div>
-            <div class="form-control space-y-1">
-                <label class="text-xs font-bold text-slate-300">Tên truyện Việt Hóa:</label>
-                <input type="text" id="novelTitleVi" placeholder="VD: Tiên Công Khai Vật" value="Tiên Công Khai Vật" class="input input-sm w-full text-xs font-medium rounded-2xl bg-slate-800 border-slate-700 text-slate-200 focus:border-emerald-500" />
-            </div>
-            <div class="modal-action border-t border-slate-700/60 pt-3">
-                <button type="button" onclick="document.getElementById('add_novel_modal').close()" class="btn btn-ghost btn-sm rounded-xl text-slate-400">Hủy</button>
-                <button type="submit" id="btnSubmitAdd" class="btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white btn-sm gap-2 rounded-2xl font-bold border-none px-5">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i> Cào Dữ Liệu
-                </button>
-            </div>
-        </form>
+<section class="a-card" aria-labelledby="health-title" style="margin-top:16px">
+    <h2 id="health-title">Tình trạng hệ thống</h2>
+    <div class="a-pills">
+        <span class="a-pill"><span class="a-dot {{ 'jade' if auto_updater_enabled else '' }}"></span>Đồng bộ nguồn: <b>{{ ('mỗi ' ~ auto_updater_interval ~ ' phút') if auto_updater_enabled else 'Tắt' }}</b></span>
+        <span class="a-pill"><span class="a-dot blue"></span>Lần quét gần nhất: <b>{{ last_sync_time or 'chưa chạy' }}</b></span>
+        <span class="a-pill"><span class="a-dot {{ 'jade' if batch_status.is_running and not batch_status.is_paused else ('amber' if batch_status.is_paused else '') }}"></span>Dịch hàng loạt: <b>{{ 'Tạm dừng' if batch_status.is_paused else ('Đang chạy' if batch_status.is_running else 'Không chạy') }}</b></span>
+        <span class="a-pill"><span class="a-dot {{ 'jade' if running_ids else '' }}"></span>Đang dịch: <b>{{ running_ids | length }} truyện</b></span>
+        <span class="a-pill"><span class="a-dot"></span>Tự dịch khi đồng bộ: <b>{{ 'Bật' if auto_translate_on_sync else 'Tắt' }}</b></span>
     </div>
-    <form method="dialog" class="modal-backdrop bg-slate-950/70 backdrop-blur-sm">
-        <button>close</button>
-    </form>
-</dialog>
-
-<!-- Modal Khám Phá Truyện Hot BXH (Spring-in) -->
-<dialog id="discover_modal" class="modal modal-bottom sm:modal-middle">
-    <div class="modal-box bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 max-w-md rounded-3xl p-6 shadow-2xl space-y-4 animate-spring-in">
-        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3">
-            <h3 class="font-extrabold text-lg flex items-center gap-2 text-cyan-400 font-heading">
-                <i data-lucide="compass" class="w-5 h-5"></i>
-                Khám Phá & Nạp Truyện Hot BXH
-            </h3>
-            <button onclick="document.getElementById('discover_modal').close()" class="btn btn-ghost btn-xs btn-circle text-slate-400 hover:text-white">✕</button>
-        </div>
-
-        <p class="text-xs text-slate-300 leading-relaxed">
-            Hệ thống tự động cào danh mục chương từ BXH Trung Quốc và lưu vào thư viện để chuẩn bị dịch.
-        </p>
-
-        <form id="discoverForm" onsubmit="handleDiscoverHot(event)" class="space-y-4 mt-2">
-            <div class="form-control space-y-1">
-                <label class="text-xs font-bold text-slate-300">Thể loại:</label>
-                <select id="discoverCategory" class="select select-bordered select-sm text-xs rounded-xl bg-slate-800 border-slate-700 text-slate-200">
-                    <option value="2" selected>Võ Hiệp & Tu Chân Tiên Hiệp (武侠修真)</option>
-                    <option value="1">Huyền Huyễn Ma Pháp (玄幻魔法)</option>
-                    <option value="0">Tất Cả Mới Cập Nhật (最新更新)</option>
-                </select>
-            </div>
-            <div class="form-control space-y-1">
-                <label class="text-xs font-bold text-slate-300">Số lượng:</label>
-                <select id="discoverCount" class="select select-bordered select-sm text-xs rounded-xl bg-slate-800 border-slate-700 text-slate-200">
-                    <option value="5">5 bộ truyện</option>
-                    <option value="10" selected>10 bộ truyện</option>
-                    <option value="15">15 bộ truyện</option>
-                </select>
-            </div>
-            <div class="modal-action border-t border-slate-700/60 pt-3">
-                <button type="button" onclick="document.getElementById('discover_modal').close()" class="btn btn-ghost btn-sm rounded-xl text-slate-400">Hủy</button>
-                <button type="submit" id="btnSubmitDiscover" class="btn bg-gradient-to-r from-cyan-500 to-teal-600 hover:from-cyan-600 hover:to-teal-700 text-white btn-sm gap-2 rounded-2xl font-bold border-none px-5">
-                    <i data-lucide="download-cloud" class="w-4 h-4"></i> Nạp Ngay
-                </button>
-            </div>
-        </form>
-    </div>
-    <form method="dialog" class="modal-backdrop bg-slate-950/70 backdrop-blur-sm">
-        <button>close</button>
-    </form>
-</dialog>
-{% endblock %}
-
-{% block scripts %}
-<script nonce="{{ csp_nonce }}">
-    function switchTab(tabId) {
-        document.getElementById('tabLibrary').classList.add('hidden');
-        document.getElementById('tabBatch').classList.add('hidden');
-        document.getElementById('tabSync').classList.add('hidden');
-
-        ['navTabLibrary', 'navTabBatch', 'navTabSync'].forEach(id => {
-            const btn = document.getElementById(id);
-            btn.className = 'flex-1 btn btn-xs sm:btn-sm btn-ghost text-slate-400 hover:text-white rounded-xl font-bold text-xs gap-2 transition-all';
-        });
-
-        document.getElementById(tabId).classList.remove('hidden');
-        if (tabId === 'tabLibrary') {
-            document.getElementById('navTabLibrary').className = 'flex-1 btn btn-xs sm:btn-sm bg-emerald-500 text-white border-none rounded-xl font-bold text-xs gap-2 transition-all';
-        } else if (tabId === 'tabBatch') {
-            document.getElementById('navTabBatch').className = 'flex-1 btn btn-xs sm:btn-sm bg-emerald-500 text-white border-none rounded-xl font-bold text-xs gap-2 transition-all';
-        } else if (tabId === 'tabSync') {
-            document.getElementById('navTabSync').className = 'flex-1 btn btn-xs sm:btn-sm bg-emerald-500 text-white border-none rounded-xl font-bold text-xs gap-2 transition-all';
-        }
-    }
-
-    // Selection & Bulk Toolbar
-    function toggleSelectAll(master) {
-        const checkboxes = document.querySelectorAll('.novel-select-item');
-        checkboxes.forEach(c => c.checked = master.checked);
-        updateSelectedCount();
-    }
-
-    function updateSelectedCount() {
-        const checked = document.querySelectorAll('.novel-select-item:checked');
-        const toolbar = document.getElementById('bulkToolbar');
-        const countSpan = document.getElementById('selectedCount');
-        countSpan.innerText = checked.length;
-        if (checked.length > 0) {
-            toolbar.classList.remove('hidden');
-        } else {
-            toolbar.classList.add('hidden');
-        }
-    }
-
-    function getSelectedNovelIds() {
-        return Array.from(document.querySelectorAll('.novel-select-item:checked')).map(c => parseInt(c.value));
-    }
-
-    async function handleBulkTranslateSelected() {
-        const ids = getSelectedNovelIds();
-        if (ids.length === 0) return;
-        try {
-            const res = await fetch('/api/admin/batch-translate/start', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ novel_ids: ids, policy: 'request_priority', concurrency: 3 })
-            });
-            const d = await res.json();
-            showToast(`Đã nạp ${ids.length} bộ truyện vào hàng đợi dịch!`, 'success');
-            switchTab('tabBatch');
-            refreshBatchStatus();
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-        }
-    }
-
-    async function handleBulkSyncSelected() {
-        const ids = getSelectedNovelIds();
-        if (ids.length === 0) return;
-        showToast(`Bắt đầu đồng bộ ${ids.length} bộ truyện...`, 'info', 'refresh-cw');
-        for (let id of ids) {
-            await fetch(`/api/admin/sync/novel/${id}`, { method: 'POST' });
-        }
-        showToast('Đã hoàn thành đồng bộ các truyện đã chọn!', 'success');
-        setTimeout(() => window.location.reload(), 1200);
-    }
-
-    // Batch Translation Controls
-    async function handleStartBatchQueue(e) {
-        e.preventDefault();
-        const policy = document.getElementById('batchPolicy').value;
-        const conc = parseInt(document.getElementById('batchConcurrency').value);
-        const limitStr = document.getElementById('batchLimitPerNovel').value;
-        const limit = limitStr ? parseInt(limitStr) : null;
-
-        try {
-            const res = await fetch('/api/admin/batch-translate/start', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ policy: policy, concurrency: conc, chapters_per_novel: limit })
-            });
-            const d = await res.json();
-            showToast(d.message || `Đã khởi động hàng đợi dịch!`, 'success', 'play');
-            refreshBatchStatus();
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-        }
-    }
-
-    async function handlePauseBatch() {
-        await fetch('/api/admin/batch-translate/pause', { method: 'POST' });
-        showToast('Đã tạm dừng hàng đợi dịch', 'warning', 'pause');
-        refreshBatchStatus();
-    }
-
-    async function handleStopBatch() {
-        await fetch('/api/admin/batch-translate/stop', { method: 'POST' });
-        showToast('Đã dừng hẳn hàng đợi dịch', 'error', 'square');
-        refreshBatchStatus();
-    }
-
-    async function refreshBatchStatus() {
-        try {
-            const res = await fetch('/api/admin/batch-translate/status');
-            const data = await res.json();
-            document.getElementById('batchQueueBadge').innerText = data.queue_length;
-            document.getElementById('batchCurrentStatus').innerText = data.is_running ? (data.is_paused ? 'Tạm dừng' : 'Đang chạy') : 'Đang rảnh';
-            document.getElementById('batchCurrentNovel').innerText = data.current_novel_title || 'Chưa có tác phẩm nào đang dịch';
-            
-            const tbody = document.getElementById('batchQueueTableBody');
-            if (data.queue && data.queue.length > 0) {
-                tbody.replaceChildren(...data.queue.map((item, idx) => {
-                    const row = ui.element('tr');
-                    row.append(ui.element('td', 'font-mono text-slate-400', idx + 1));
-                    row.append(ui.element('td', 'font-bold text-xs text-slate-200', item.title));
-                    row.append(ui.element('td', '', `${item.pending_chapters} ch.`));
-                    row.append(ui.element('td', 'text-amber-400', item.request_count));
-                    row.append(ui.element('td', 'text-right text-slate-400', item.status));
-                    return row;
-                }));
-            } else {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-slate-400 italic">Hàng đợi đang trống.</td></tr>';
-            }
-        } catch (e) {
-            document.getElementById('batchCurrentStatus').textContent = 'Không tải được trạng thái. Hãy đăng nhập lại hoặc thử làm mới.';
-        }
-    }
-
-    // Sync Controls
-    async function handleSyncSingle(novelId) {
-        try {
-            showToast('Đang quét và đồng bộ chương mới...', 'info', 'refresh-cw');
-            const res = await fetch(`/api/admin/sync/novel/${novelId}`, { method: 'POST' });
-            const d = await res.json();
-            showToast(d.message, 'success');
-            setTimeout(() => window.location.reload(), 1200);
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-        }
-    }
-
-    async function handleSyncAllNow() {
-        const btn = document.getElementById('btnSyncAllNow');
-        btn.disabled = true;
-        btn.innerHTML = `<span class="loading loading-spinner loading-xs"></span> Đang quét toàn bộ...`;
-        try {
-            showToast('Bắt đầu quét toàn bộ kho truyện...', 'info', 'refresh-cw');
-            const res = await fetch('/api/auto-updater/sync-now', { method: 'POST' });
-            const d = await res.json();
-            showToast(d.message, 'success');
-            setTimeout(() => window.location.reload(), 1500);
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-            btn.disabled = false;
-            btn.innerHTML = `Quét Toàn Bộ Thư Viện Ngay`;
-        }
-    }
-
-    async function handleSaveSyncConfig(e) {
-        e.preventDefault();
-        const mins = parseInt(document.getElementById('syncIntervalMinutes').value);
-        try {
-            const res = await fetch('/api/admin/sync/config', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ interval_minutes: mins })
-            });
-            const d = await res.json();
-            showToast(d.message, 'success');
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-        }
-    }
-
-    async function handleToggleAutoUpdater() {
-        try {
-            const res = await fetch('/api/auto-updater/toggle', { method: 'POST' });
-            const d = await res.json();
-            showToast(d.message, 'success');
-            setTimeout(() => window.location.reload(), 1000);
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-        }
-    }
-
-    async function handleAddNovel(e) {
-        e.preventDefault();
-        const btn = document.getElementById('btnSubmitAdd');
-        const url = document.getElementById('novelUrl').value.trim();
-        const titleVi = document.getElementById('novelTitleVi').value.trim();
-        btn.disabled = true;
-        btn.innerHTML = `<span class="loading loading-spinner loading-xs"></span> Đang cào...`;
-
-        try {
-            showToast('Đang cào dữ liệu từ nguồn Trung Quốc...', 'info', 'download-cloud');
-            const res = await fetch('/api/novels/crawl', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ url: url, title_vi: titleVi })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                showToast('Cào thành công! Đang chuyển đến phòng dịch...', 'success');
-                window.location.href = `/admin/novel/${data.novel_id}`;
-            } else {
-                showToast('Lỗi: ' + (data.detail || 'Không thể cào dữ liệu'), 'error');
-                btn.disabled = false;
-                btn.innerHTML = `Thử lại`;
-            }
-        } catch (err) {
-            showToast('Lỗi kết nối: ' + err.message, 'error');
-            btn.disabled = false;
-            btn.innerHTML = `Thử lại`;
-        }
-    }
-
-    async function handleDiscoverHot(e) {
-        e.preventDefault();
-        const btn = document.getElementById('btnSubmitDiscover');
-        const cat = document.getElementById('discoverCategory').value;
-        const count = parseInt(document.getElementById('discoverCount').value);
-        btn.disabled = true;
-        btn.innerHTML = `<span class="loading loading-spinner loading-xs"></span> Đang nạp...`;
-
-        try {
-            showToast('Đang kết nối BXH Trung Quốc để nạp truyện...', 'info', 'compass');
-            const res = await fetch('/api/auto-updater/discover-hot', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ category: cat, count: count })
-            });
-            const d = await res.json();
-            showToast(d.message, 'success');
-            setTimeout(() => window.location.reload(), 1500);
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-            btn.disabled = false;
-            btn.innerHTML = `Thử lại`;
-        }
-    }
-
-    async function handleDeleteNovel(id) {
-        if (!confirm('Bạn có chắc chắn muốn xóa bộ truyện này không?')) return;
-        try {
-            const res = await fetch(`/api/novels/${id}`, { method: 'DELETE' });
-            if (res.ok) {
-                showToast('Đã xóa bộ truyện khỏi cơ sở dữ liệu', 'success');
-                setTimeout(() => window.location.reload(), 800);
-            }
-        } catch (e) {
-            showToast('Lỗi: ' + e.message, 'error');
-        }
-    }
-
-    function filterAdminNovels() {
-        const q = document.getElementById('adminNovelSearch').value.toLowerCase().trim();
-        const rows = document.querySelectorAll('.admin-novel-row');
-        rows.forEach(r => {
-            const text = r.getAttribute('data-search').toLowerCase();
-            r.style.display = text.includes(q) ? '' : 'none';
-        });
-    }
-</script>
+</section>
 {% endblock %}

@@ -1,10 +1,11 @@
 /* Service worker: static assets stay fast, and chapters being read (plus the next few) work offline.
    It never touches the API, the admin or account pages. Bump VERSION to drop every old cache. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC = 'tdv-static-' + VERSION;
 const CHAPTERS = 'tdv-chapters-' + VERSION;
 const MAX_CHAPTERS = 40;
-const PRECACHE = ['/offline', '/static/css/app.css', '/static/js/app.js', '/static/js/lucide.min.js', '/static/images/icon-192.png'];
+const PRECACHE = ['/offline', '/static/css/app.css', '/static/css/site.css', '/static/js/app.js', '/static/js/site.js', '/static/js/search.js',
+    '/static/js/lucide-lite.js', '/static/brand/logo-mark.svg', '/static/brand/favicon.svg', '/static/brand/icon-192.png'];
 const NEVER = /^\/(api|admin|dang-nhap|tai-khoan|xac-minh-email|dat-lai-mat-khau|quen-mat-khau|health|sw\.js)/;
 const CHAPTER_PAGE = /^\/truyen\/[a-z0-9-]*\d+\/chuong-\d+$/;
 
@@ -37,6 +38,20 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET') return;
     const url = new URL(request.url);
     if (url.origin !== self.location.origin || NEVER.test(url.pathname)) return;
+
+    // Styles and scripts change with each release: fetch fresh, fall back to the cache when offline.
+    if (url.pathname.startsWith('/static/') && /\.(css|js)$/.test(url.pathname)) {
+        event.respondWith(caches.open(STATIC).then(async (cache) => {
+            try {
+                const response = await fetch(request);
+                if (response.ok) cache.put(request, response.clone());
+                return response;
+            } catch (error) {
+                return (await cache.match(request)) || Response.error();
+            }
+        }));
+        return;
+    }
 
     if (url.pathname.startsWith('/static/')) {
         event.respondWith(caches.open(STATIC).then(async (cache) => {
