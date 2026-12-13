@@ -408,10 +408,10 @@ class ExpiryGate:
 
     def __init__(self, every=EXPIRY_CHECK_SECONDS):
         self.every = every
-        self.last = 0.0
+        self.last = None  # not 0.0: a freshly booted machine's monotonic clock may read under `every`
 
     def due(self) -> bool:
-        return time.monotonic() - self.last >= self.every
+        return self.last is None or time.monotonic() - self.last >= self.every
 
     async def run(self, session_factory):
         if not self.due():

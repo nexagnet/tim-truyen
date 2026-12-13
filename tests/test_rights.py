@@ -290,6 +290,12 @@ async def test_expiry_gate_runs_at_most_once_per_interval(db):
     assert (novel.rights_status, novel.visibility) == ("expired", "hidden")
 
 
+def test_expiry_gate_is_due_right_after_boot(monkeypatch):
+    # A fresh machine's monotonic clock can read less than the interval; the first check must still run.
+    monkeypatch.setattr(rights.time, "monotonic", lambda: 5.0)
+    assert rights.ExpiryGate(every=600).due()
+
+
 async def test_overview_warns_about_licences_ending_soon(admin_client, db):
     novel = await add(db, "将到", rights_status="licensed")
     db.add(NovelRights(novel_id=novel.id, expires_on=rights.today() + datetime.timedelta(days=10)))
