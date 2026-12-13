@@ -96,6 +96,12 @@ CRAWLER_ALLOWED_HOSTS = tuple(host.strip().lower() for host in os.getenv(
 # until the site has its own domain: pages then omit canonical tags instead of
 # advertising the throwaway *.onrender.com address to search engines.
 SITE_URL = os.getenv("SITE_URL", "").strip().rstrip("/")
+# Where the pre-made chapter audio (scripts/audio_server.py behind a Cloudflare Tunnel) is served from, e.g.
+# https://audio.tim-truyen.win. Empty = the reader only offers the browser's own voices. The browser, not
+# this server, fetches from it, so it costs the origin and the database nothing (docs/AUDIO.md).
+AUDIO_BASE_URL = os.getenv("AUDIO_BASE_URL", "").strip().rstrip("/")
+if AUDIO_BASE_URL and not re.fullmatch(r"https://[a-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?|http://(localhost|127\.0\.0\.1)(:\d+)?", AUDIO_BASE_URL):
+    raise ValueError("AUDIO_BASE_URL must be an https:// address (or http://localhost for testing)")
 # Behind Cloudflare every visitor reaches the app from a Cloudflare address, so
 # the rate limiter must key on CF-Connecting-IP. Only honour that header when
 # told to, and prefer a shared secret (a Cloudflare Transform Rule adds

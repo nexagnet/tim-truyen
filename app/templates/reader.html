@@ -23,6 +23,7 @@
             <p class="text-sm font-semibold truncate">{{ novel_title }}</p>
             <p class="text-xs tt-muted truncate tt-num">Chương {{ chapter.chapter_index }}{% if novel.total_chapters %} / {{ novel.total_chapters }}{% endif %}</p>
         </div>
+        {% if chapter.content_vi %}<button type="button" class="tt-icon-btn" id="ttsLauncher" hidden aria-pressed="false" aria-label="Nghe đọc truyện" title="Nghe đọc truyện, chữ được tô theo tiếng"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg></button>{% endif %}
         <button type="button" class="tt-icon-btn" data-action="reader-toc" aria-label="Mục lục (phím M)" title="Mục lục (phím M)"><i data-lucide="list" class="w-5 h-5"></i></button>
         <button type="button" class="tt-icon-btn" data-action="reader-settings" aria-label="Chỉnh chữ và màu nền (phím S)" title="Chỉnh chữ và màu nền (phím S)"><i data-lucide="type" class="w-5 h-5"></i></button>
         <button type="button" class="tt-icon-btn hidden sm:inline-flex" data-action="donate" aria-label="Mời Tìm Truyện một ly trà" title="Mời web một ly trà"><span class="text-lg leading-none" aria-hidden="true">🍵</span></button>
@@ -152,6 +153,32 @@
     </div>
 </nav>
 
+{% if chapter.content_vi %}
+{# Nghe đọc truyện (static/js/tts.js). Ẩn cho đến khi người đọc bấm nút tai nghe; xem docs/AUDIO.md. #}
+<section id="ttsPanel" class="tt-tts" hidden aria-label="Nghe đọc truyện">
+    <button type="button" id="ttsReturn" class="tt-tts-return" hidden>Về chỗ đang đọc</button>
+    <div class="tt-tts-row">
+        <button type="button" id="ttsPrev" class="tt-tts-btn" aria-label="Câu trước" title="Câu trước"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5" fill="none"/></svg></button>
+        <button type="button" id="ttsPlay" class="tt-tts-play" aria-label="Phát" aria-pressed="false">
+            <svg id="ttsIconPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 3 20 12 7 21 7 3"/></svg>
+            <svg id="ttsIconPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <button type="button" id="ttsNext" class="tt-tts-btn" aria-label="Câu sau" title="Câu sau"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19" fill="none"/></svg></button>
+        <div class="tt-tts-meta"><span id="ttsStatus" role="status"></span><span id="ttsTime" class="tt-num"></span></div>
+        <button type="button" id="ttsMore" class="tt-tts-btn" aria-expanded="false" aria-controls="ttsOptions" aria-label="Giọng, tốc độ và tuỳ chọn" title="Giọng, tốc độ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="17" y2="17"/><circle cx="9" cy="7" r="2.2" fill="currentColor"/><circle cx="15" cy="17" r="2.2" fill="currentColor"/></svg></button>
+        <button type="button" id="ttsClose" class="tt-tts-btn" aria-label="Đóng bảng nghe" title="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <input type="range" id="ttsSeek" class="tt-tts-seek" min="0" max="0" value="0" step="1" aria-label="Tua trong chương">
+    <div id="ttsOptions" class="tt-tts-options" hidden>
+        <label>Giọng <select id="ttsVoice" class="select select-bordered select-sm"></select></label>
+        <label>Tốc độ <select id="ttsRate" class="select select-bordered select-sm"></select></label>
+        <label class="tt-tts-check"><input type="checkbox" id="ttsAutoScroll" class="checkbox checkbox-sm checkbox-primary" checked> Tự cuộn theo chữ đang đọc</label>
+        <label class="tt-tts-check"><input type="checkbox" id="ttsAutoNext" class="checkbox checkbox-sm checkbox-primary" checked> Hết chương tự sang chương sau</label>
+        <p id="ttsNote" class="tt-tts-note"></p>
+    </div>
+</section>
+{% endif %}
+
 <div id="resumeBar" class="tt-resume" hidden>
     <span>Đọc tiếp chỗ bạn đang dừng?</span>
     <button type="button" class="btn btn-primary btn-xs rounded-full" data-action="resume-position">Đọc tiếp</button>
@@ -277,6 +304,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% if chapter.content_vi %}<script src="/static/js/tts.js"></script>{% endif %}
 <script nonce="{{ csp_nonce }}">
     const NOVEL_ID = {{ novel.id }};
     const NOVEL_URL = {{ novel_url(novel)|tojson }};
@@ -362,7 +390,7 @@
     window.addEventListener('scroll', () => {
         const y = window.scrollY;
         const ratio = updateProgress();
-        if (getPreferences().autoHide !== false && !isDrawerOpen) {
+        if (getPreferences().autoHide !== false && !isDrawerOpen && !body.dataset.tts) {
             if (y > lastScroll + 8 && y > 160) body.dataset.bars = 'hidden';
             else if (y < lastScroll - 8 || ratio > 0.97) showBars();
         }
@@ -575,6 +603,12 @@
         if (urls.length) worker.postMessage({ type: 'prefetch', urls });
     }
 
+    {% if chapter.content_vi %}
+    if (window.ttsReader) ttsReader.init({
+        novelId: NOVEL_ID, chapterIndex: CURRENT_CHAP_INDEX, nextUrl: NEXT_URL,
+        audioBase: {{ audio_base_url|tojson }}, novelTitle: {{ novel_title|tojson }}, chapterTitle: {{ chapter_title|tojson }},
+    });
+    {% endif %}
     applyPreferences();
     showBars();
     updateProgress();

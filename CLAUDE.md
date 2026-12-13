@@ -54,6 +54,7 @@ docker compose logs -f worker
 | `app/embedded_worker.py` | Worker chạy trong process web (chỉ cho host một service) |
 | `app/delivery.py` | Nén gzip cho khách chưa đăng nhập, thời gian giữ `/static/*` (giảm băng thông 5 GB/tháng của Render) |
 | `app/view_counter.py` | Gom lượt xem trong RAM, ghi theo `VIEW_FLUSH_SECONDS` (đỡ đánh thức Neon); xem `docs/CHIU_TAI.md` |
+| `app/audio_tools.py`, `scripts/make_chapter_audio.py`, `scripts/audio_server.py`, `app/static/js/tts.js` | Nghe đọc truyện: audio VieNeu làm sẵn trên PC (mốc từng chữ), phát qua Cloudflare Tunnel, không qua Render/Neon; giọng thiết bị dự phòng; xem `docs/AUDIO.md` |
 | `.github/workflows/deploy.yml` | CD: sau khi CI của push master xanh, sao lưu Neon rồi deploy Render đúng commit, kiểm tra và tự rollback |
 | `scripts/render_release.py` | Gọi Render deploy hook, chờ `/health/live` báo commit, kiểm tra công khai, rollback |
 | `scripts/neon_predeploy_branch.py` | Tạo nhánh Neon `predeploy-…` trước mỗi deploy, chỉ dọn nhánh do nó tạo |

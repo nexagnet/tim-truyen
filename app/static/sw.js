@@ -1,6 +1,6 @@
 /* Service worker: static assets stay fast, and chapters being read (plus the next few) work offline.
    It never touches the API, the admin or account pages. Bump VERSION to drop every old cache. */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC = 'tdv-static-' + VERSION;
 const CHAPTERS = 'tdv-chapters-' + VERSION;
 const MAX_CHAPTERS = 40;
