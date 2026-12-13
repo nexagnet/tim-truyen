@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 # Pages whose HTML is identical for every anonymous visitor, so a shared cache
 # (Cloudflare) may keep one copy. Search results, exports and the JSON API stay out.
-PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang)?$")
+PUBLIC_PAGE = re.compile(r"^/(?:truyen/[a-z0-9-]*\d+(?:/chuong-\d+)?|the-loai(?:/[^/]+)?|bang-xep-hang|truyen-ai)?$")
 CHAPTER_PAGE = re.compile(r"^/truyen/[a-z0-9-]*\d+/chuong-\d+$")
 # JSON that is the same for every visitor: the reader's chapter drawer. A CDN copy spares
 # the free database one full catalogue read each time a reader opens the drawer.
@@ -61,9 +61,19 @@ BASE_CSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-act
 SCRIPT_SOURCES = "'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com"
 
 
+# Chỉ thêm khi quảng cáo bật (docs/ADS.md): script của AdSense và khung quảng cáo của Google.
+ADS_SCRIPT_SOURCES = ("https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net "
+                      "https://tpc.googlesyndication.com https://www.googletagservices.com https://adservice.google.com")
+ADS_FRAME_SOURCES = ("https://googleads.g.doubleclick.net https://tpc.googlesyndication.com "
+                     "https://*.safeframe.googlesyndication.com")
+
+
 def csp_headers(nonce: str) -> dict:
     """The CSP header(s) for one response, according to CSP_MODE (off, report-only, enforce)."""
-    script = f"script-src {SCRIPT_SOURCES} 'nonce-{nonce}'; frame-src https://challenges.cloudflare.com"
+    scripts, frames = SCRIPT_SOURCES, "https://challenges.cloudflare.com"
+    if config.ADS_ENABLED and config.ADS_SLOTS:
+        scripts, frames = f"{scripts} {ADS_SCRIPT_SOURCES}", f"{frames} {ADS_FRAME_SOURCES}"
+    script = f"script-src {scripts} 'nonce-{nonce}'; frame-src {frames}"
     if config.CSP_MODE == "enforce":
         return {"Content-Security-Policy": f"{BASE_CSP}; {script}"}
     headers = {"Content-Security-Policy": BASE_CSP}

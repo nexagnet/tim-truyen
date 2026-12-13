@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>{% block title %}Tìm Truyện - Tìm truyện hay, đọc bản tiếng Việt{% endblock %}</title>
+    <title>{% block title %}Tìm Truyện - Biết tên truyện từ video review{% endblock %}</title>
     {# Theme before the first paint, so a light-theme reader never sees a dark flash. #}
     <script nonce="{{ csp_nonce }}">
         (function () {
@@ -25,7 +25,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0b1120">
-    {% set page_description = meta_description if meta_description is defined and meta_description else "Tìm Truyện: tìm truyện hay và đọc bản tiếng Việt miễn phí, từ tiên hiệp, huyền huyễn đến đô thị, ngôn tình. Đọc trên web, trên điện thoại hoặc tải EPUB, TXT về máy." %}
+    {% set page_description = meta_description if meta_description is defined and meta_description else "Tìm Truyện: dán link video review trên TikTok hoặc YouTube để biết tên truyện và chỗ đọc tiếp. Có thêm truyện do AI tự viết, đọc miễn phí." %}
     <meta name="description" content="{{ page_description }}">
     {% if robots_noindex is defined and robots_noindex %}<meta name="robots" content="noindex,follow">{% endif %}
     {% if canonical_url is defined and canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
@@ -74,24 +74,24 @@
                 <span class="tt-logo-word"><span class="tt-brand-text">Tìm</span> Truyện</span>
             </a>
 
-            <nav class="hidden lg:flex items-center gap-1 ml-4" aria-label="Mục chính">
-                <a href="/" class="tt-nav-link" {% if current_path == '/' %}aria-current="page"{% endif %}>Trang chủ</a>
-                <a href="/bang-xep-hang" class="tt-nav-link" {% if current_path.startswith('/bang-xep-hang') %}aria-current="page"{% endif %}>Xếp hạng</a>
-                <a href="/the-loai" class="tt-nav-link" {% if current_path.startswith('/the-loai') %}aria-current="page"{% endif %}>Thể loại</a>
+            <nav class="hidden lg:flex items-center gap-1 ml-3" aria-label="Mục chính">
+                <a href="/tim-qua-video" class="tt-nav-link tt-nav-primary" {% if current_path.startswith('/tim-qua-video') %}aria-current="page"{% endif %}><i data-lucide="clapperboard" class="w-4 h-4"></i> Tìm qua video</a>
+                <a href="/tim-theo-y-tuong" class="tt-nav-link" {% if current_path.startswith('/tim-theo-y-tuong') %}aria-current="page"{% endif %}>Theo ý tưởng</a>
+                <a href="/truyen-ai" class="tt-nav-link" {% if current_path.startswith('/truyen-ai') %}aria-current="page"{% endif %}>Truyện AI viết</a>
                 <a href="/tu-truyen" class="tt-nav-link" {% if current_path.startswith('/tu-truyen') %}aria-current="page"{% endif %}>Tủ truyện <span class="tt-count tt-count-inline" data-fav-count data-zero></span></a>
             </nav>
 
-            <form action="/tim-kiem" method="get" role="search" class="tt-search hidden md:block flex-1 max-w-sm ml-auto" autocomplete="off">
+            <form action="/tim-kiem" method="get" role="search" class="tt-search hidden xl:block flex-1 max-w-[15rem] ml-auto" autocomplete="off">
                 <label for="navSearchInput" class="sr-only">Tìm truyện</label>
                 <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
                 <input type="search" name="q" id="navSearchInput" data-suggest="navSearchResults" maxlength="100"
-                       placeholder="Tên truyện, tác giả...">
+                       placeholder="Tìm theo tên truyện...">
                 <kbd class="hidden xl:flex absolute right-3 top-1/2 -translate-y-1/2 kbd kbd-xs opacity-60" aria-hidden="true">/</kbd>
                 <div id="navSearchResults" class="tt-suggest" hidden></div>
             </form>
 
-            <div class="flex items-center gap-1 ml-auto md:ml-2">
-                <button type="button" class="tt-icon-btn md:hidden" data-action="open-search" aria-label="Tìm truyện">
+            <div class="flex items-center gap-1 ml-auto xl:ml-2">
+                <button type="button" class="tt-icon-btn xl:hidden" data-action="open-search" aria-label="Tìm theo tên truyện">
                     <i data-lucide="search" class="w-5 h-5"></i>
                 </button>
 
@@ -149,17 +149,18 @@
             <div class="tt-search tt-search-lg flex-1">
                 <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
                 <input type="search" name="q" id="sheetSearchInput" data-suggest="sheetSearchResults" maxlength="100"
-                       placeholder="Tên truyện, tác giả..." aria-label="Tìm truyện">
+                       placeholder="Tên truyện bạn muốn tìm..." aria-label="Tìm theo tên truyện">
             </div>
             <button type="button" class="btn btn-ghost btn-sm" data-action="close-search">Đóng</button>
         </form>
         <div id="sheetSearchResults" class="tt-suggest" hidden></div>
         <div class="p-4 space-y-3">
-            <p class="tt-eyebrow">Xem nhanh</p>
+            <p class="tt-eyebrow">Hoặc thử cách khác</p>
             <div class="flex flex-wrap gap-2">
-                <a href="/bang-xep-hang" class="tt-chip"><i data-lucide="trophy" class="w-3.5 h-3.5"></i> Bảng xếp hạng</a>
-                <a href="/the-loai" class="tt-chip"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Tất cả thể loại</a>
-                <a href="/tu-truyen" class="tt-chip"><i data-lucide="library" class="w-3.5 h-3.5"></i> Tủ truyện</a>
+                <a href="/tim-qua-video" class="tt-chip"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i> Tìm qua video</a>
+                <a href="/tim-theo-y-tuong" class="tt-chip"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tìm theo ý tưởng</a>
+                <a href="/truyen-ai" class="tt-chip"><i data-lucide="bot" class="w-3.5 h-3.5"></i> Truyện AI viết</a>
+                <a href="/the-loai" class="tt-chip"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Thể loại</a>
             </div>
         </div>
     </div>
@@ -167,9 +168,13 @@
 
     <div id="toastContainer" class="tt-toasts" aria-live="polite"></div>
 
+    {% from "_ads.html" import ad_slot, ad_loader with context %}
+    {% block ad_top %}{% endblock %}
     <main id="main" class="relative flex-1 {% block main_class %}mx-auto w-full max-w-6xl xl:max-w-7xl px-4 xl:px-6 py-6 md:py-8 lg:py-10{% endblock %}">
         {% block content %}{% endblock %}
     </main>
+
+    {% block ad_bottom %}{% endblock %}
 
     {% block footer %}
     <footer class="mt-16 border-t border-base-300 bg-base-200/60">
@@ -179,17 +184,19 @@
                     <img src="/static/brand/logo-mark.svg" alt="" width="36" height="36" class="w-9 h-9">
                     <span class="tt-logo-word"><span class="tt-brand-text">Tìm</span> Truyện</span>
                 </a>
-                <p class="text-sm tt-muted max-w-sm">Tìm truyện hay và đọc bản tiếng Việt miễn phí, trên web hay ngay trên điện thoại.</p>
+                <p class="text-sm tt-muted max-w-sm">Xem review truyện trên TikTok hay YouTube mà chưa biết tên? Dán link video, Tìm Truyện chỉ ra tên truyện và chỗ đọc tiếp. Truyện do AI tự viết thì đọc ngay tại đây.</p>
                 <button type="button" class="btn btn-sm btn-outline border-base-300 gap-2" data-action="donate">
                     <span aria-hidden="true">🍵</span> Mời Tìm Truyện một ly trà
                 </button>
             </div>
-            <nav class="space-y-2 text-sm" aria-label="Đọc truyện">
-                <p class="tt-eyebrow">Đọc truyện</p>
-                <a href="/bang-xep-hang" class="block tt-foot-link">Bảng xếp hạng</a>
-                <a href="/the-loai" class="block tt-foot-link">Thể loại</a>
-                <a href="/tim-kiem" class="block tt-foot-link">Tìm truyện</a>
+            <nav class="space-y-2 text-sm" aria-label="Tìm truyện">
+                <p class="tt-eyebrow">Tìm truyện</p>
                 <a href="/tim-qua-video" class="block tt-foot-link">Tìm qua video</a>
+                <a href="/tim-theo-y-tuong" class="block tt-foot-link">Tìm theo ý tưởng</a>
+                <a href="/tim-kiem" class="block tt-foot-link">Tìm theo tên</a>
+                <a href="/truyen-ai" class="block tt-foot-link">Truyện AI viết</a>
+                <a href="/the-loai" class="block tt-foot-link">Thể loại</a>
+                <a href="/bang-xep-hang" class="block tt-foot-link">Bảng xếp hạng</a>
                 <a href="/tu-truyen" class="block tt-foot-link">Tủ truyện</a>
             </nav>
             <nav class="space-y-2 text-sm" aria-label="Thông tin">
@@ -203,7 +210,7 @@
         </div>
         <div class="border-t border-base-300">
             <div class="mx-auto max-w-6xl xl:max-w-7xl px-4 xl:px-6 py-4 text-xs tt-faint flex flex-col sm:flex-row gap-1 sm:justify-between">
-                <p>© 2026 Tìm Truyện • Bản dịch làm bằng máy (AI), đôi chỗ có thể chưa mượt.</p>
+                <p>© 2026 Tìm Truyện • Chỉ dẫn link tới trang đọc, không lưu nội dung truyện của trang khác.</p>
                 <p>Quyền tác giả thuộc về tác giả gốc.</p>
             </div>
         </div>
@@ -213,8 +220,8 @@
     {% block bottom_nav %}
     <nav class="tt-bottom-nav" aria-label="Mục chính">
         <a href="/" {% if current_path == '/' %}aria-current="page"{% endif %}><i data-lucide="house" class="w-5 h-5"></i><span>Trang chủ</span></a>
-        <a href="/the-loai" {% if current_path.startswith('/the-loai') or current_path.startswith('/bang-xep-hang') %}aria-current="page"{% endif %}><i data-lucide="compass" class="w-5 h-5"></i><span>Khám phá</span></a>
-        <button type="button" data-action="open-search"><i data-lucide="search" class="w-5 h-5"></i><span>Tìm</span></button>
+        <a href="/truyen-ai" {% if current_path.startswith('/truyen-ai') or current_path.startswith('/truyen/') %}aria-current="page"{% endif %}><i data-lucide="bot" class="w-5 h-5"></i><span>Truyện AI</span></a>
+        <a href="/tim-qua-video" class="tt-bottom-main" aria-label="Tìm truyện qua video" {% if current_path.startswith('/tim-qua-video') %}aria-current="page"{% endif %}><span class="tt-bottom-fab"><i data-lucide="clapperboard" class="w-6 h-6"></i></span><span>Dán link</span></a>
         <a href="/tu-truyen" {% if current_path.startswith('/tu-truyen') %}aria-current="page"{% endif %}><i data-lucide="library" class="w-5 h-5"></i><span class="tt-count" data-fav-count data-zero></span><span>Tủ truyện</span></a>
         {% if is_user_authenticated %}
         <a href="/tai-khoan" {% if current_path.startswith('/tai-khoan') %}aria-current="page"{% endif %}><span class="text-lg leading-5" aria-hidden="true">{{ current_user.avatar or '🙂' }}</span><span>Tài khoản</span></a>
@@ -229,7 +236,7 @@
             <div class="flex items-start justify-between gap-3 text-left">
                 <div>
                     <h3 class="tt-h2">Mời Tìm Truyện một ly trà <span aria-hidden="true">🍵</span></h3>
-                    <p class="text-sm tt-muted mt-1">Mỗi ly trà bạn mời giúp web trả phí máy chủ và phí dịch chương mới. Cảm ơn bạn nhiều lắm!</p>
+                    <p class="text-sm tt-muted mt-1">Mỗi ly trà bạn mời giúp web trả phí máy chủ và công cụ tìm truyện. Cảm ơn bạn nhiều lắm!</p>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="close-dialog" aria-label="Đóng">✕</button>
             </div>
@@ -243,7 +250,7 @@
                 <img src="/static/images/donate_qr.png" alt="Mã QR mời trà Tìm Truyện" width="240" height="240" loading="lazy">
             </div>
             <p class="text-sm tt-muted">Mở app ngân hàng hoặc ví điện tử, quét mã này rồi nhập số tiền bạn chọn nhé.</p>
-            <p class="text-xs tt-faint">Không mời cũng không sao đâu, bạn đọc truyện vui là web vui rồi.</p>
+            <p class="text-xs tt-faint">Không mời cũng không sao đâu, bạn tìm được truyện hay là web vui rồi.</p>
             <button type="button" class="btn btn-block btn-ghost" data-action="close-dialog">Để lần sau nhé</button>
         </div>
         <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
@@ -254,10 +261,19 @@
             <div class="flex items-start justify-between gap-3">
                 <div>
                     <h3 class="tt-h2" id="userAuthModalTitle">Đăng nhập</h3>
-                    <p class="text-sm tt-muted mt-1">Giữ tủ truyện và chương đang đọc trên mọi thiết bị.</p>
+                    <p class="text-sm tt-muted mt-1">Giữ tủ truyện và truyện đang đọc trên mọi thiết bị, bình luận cùng mọi người.</p>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm btn-circle" data-action="close-dialog" aria-label="Đóng">✕</button>
             </div>
+            {% if google_login_enabled %}
+            <div class="space-y-3" id="googleLoginBlock">
+                <a href="/dang-nhap/google" class="btn btn-block bg-white text-slate-900 hover:bg-slate-100 border-base-300 gap-2">
+                    <svg viewBox="0 0 48 48" class="w-5 h-5" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.7-2.1 15.6-5.7l-7.5-5.8c-2.1 1.4-4.8 2.3-8.1 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+                    Tiếp tục với Google
+                </a>
+                <p class="text-center text-xs tt-faint">hoặc dùng tên tài khoản</p>
+            </div>
+            {% endif %}
             <div class="tt-seg grid grid-cols-2" role="group" aria-label="Đăng nhập hoặc đăng ký">
                 <button type="button" id="tabBtnLogin" data-action="auth-tab" data-auth-tab="login" aria-pressed="true">Đăng nhập</button>
                 <button type="button" id="tabBtnRegister" data-action="auth-tab" data-auth-tab="register" aria-pressed="false">Đăng ký</button>
@@ -274,9 +290,6 @@
                 </label>
                 <p class="tt-notice text-xs">Sau khi đăng nhập, tủ truyện và chương đang đọc trên máy này sẽ được lưu vào tài khoản của bạn.</p>
                 <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-block">Đăng nhập</button>
-                {% if google_login_enabled %}
-                <a href="/dang-nhap/google" class="btn btn-block bg-white text-slate-900 hover:bg-slate-100 border-base-300">Đăng nhập bằng Google</a>
-                {% endif %}
                 <a href="/quen-mat-khau" class="block text-center text-sm tt-link">Quên mật khẩu?</a>
             </form>
 
@@ -309,6 +322,7 @@
         <form method="dialog" class="modal-backdrop"><button>Đóng</button></form>
     </dialog>
 
+    {{ ad_loader() }}
     <script src="{{ asset('js/site.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>

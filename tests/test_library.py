@@ -200,14 +200,14 @@ async def test_novel_page_beyond_the_end_clamps_to_the_last_page(client, db):
     assert "CH0201" in body and "CH0250" in body
 
 
-async def test_homepage_counts_the_library_not_the_visible_page(client, db):
+async def test_ai_stories_page_counts_the_library_not_the_visible_page(client, db):
     from app.models import Novel
     db.add_all([Novel(title=f"N{i}", source_url=f"https://www.piaotia.com/html/8/{i}/index.html",
                       total_chapters=10, translated_chapters=1) for i in range(30)])
     await db.commit()
-    body = (await client.get("/")).text
+    body = (await client.get("/truyen-ai")).text
     # 30 novels, 24 per page: the count must be the library, not the page.
-    assert ">30</strong> bộ truyện" in body
+    assert "(30)" in body and "page=2" in body
 
 
 async def test_chapters_api_sends_one_resolved_title(client, db, sample_novel):

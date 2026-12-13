@@ -1,124 +1,93 @@
 {% extends "base.html" %}
-{% block title %}Tìm Truyện - Tìm truyện hay, đọc bản tiếng Việt miễn phí{% endblock %}
+{% block title %}Tìm Truyện - Biết tên truyện từ video review TikTok, YouTube{% endblock %}
 {% block content %}
-{# Kept free of custom filters: tests render this page with a bare Jinja environment. #}
-{% set readable = novels | selectattr('translated_chapters') | sort(attribute='translated_chapters', reverse=True) | list %}
-{% set requested = novels | selectattr('request_count') | sort(attribute='request_count', reverse=True) | list %}
-<div class="space-y-10 lg:space-y-12">
+{% from "_ads.html" import ad_slot with context %}
+<div class="tt-home space-y-8 lg:space-y-12">
 
-    {% if featured is defined and featured %}
-    {# Featured stories: every one has Vietnamese chapters, picked in the route (featured_novels). #}
-    <section class="tt-feature{% if featured | length < 3 %} is-solo{% endif %}" data-feature aria-roledescription="carousel" aria-label="Truyện nổi bật">
-        <div class="tt-feature-stage">
-            {% for item in featured %}
-            {% set novel = item.novel %}
-            {% set title = novel.title_vi or novel.title %}
-            {% set cover = novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' %}
-            <article class="tt-feature-slide{% if loop.first %} is-active{% endif %}" id="featureSlide{{ loop.index }}" data-feature-slide
-                     aria-roledescription="slide" aria-label="{{ loop.index }} / {{ featured | length }}: {{ title }}"{% if not loop.first %} hidden{% endif %}>
-                <div class="tt-feature-bg" aria-hidden="true">
-                    <img src="{{ cover }}" data-fallback="{{ '/covers/default/' ~ novel.id ~ '.svg' if novel.cover_url else 'hide' }}" alt="" referrerpolicy="no-referrer"{% if not loop.first %} loading="lazy"{% endif %}>
-                </div>
-                <div class="tt-feature-body">
-                    <a href="{{ novel_url(novel) }}" class="tt-feature-cover tt-cover" tabindex="-1" aria-hidden="true">
-                        <img src="{{ cover }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" referrerpolicy="no-referrer"{% if not loop.first %} loading="lazy"{% endif %}>
-                    </a>
-                    <div class="tt-feature-head">
-                        <p class="tt-feature-kicker">
-                            <span class="tt-feature-badge"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Đọc được ngay</span>
-                            <span class="tt-feature-facts">{% if item.genre %}{{ item.genre }} · {% endif %}{{ 'Hoàn thành' if novel.source_status == 'completed' else 'Đang ra' }}</span>
-                        </p>
-                        <h2 class="tt-feature-title"><a href="{{ novel_url(novel) }}">{{ title }}</a></h2>
-                        <p class="tt-feature-author">{{ novel.author or 'Chưa rõ tác giả' }}</p>
-                    </div>
-                    <p class="tt-feature-desc">
-                        {%- if novel.description_vi -%}
-                        {{ novel.description_vi }}
-                        {%- else -%}
-                        {{ item.genre or 'Truyện' }} đã có {{ novel.translated_chapters }} chương tiếng Việt. Mở là đọc được ngay, chỉnh cỡ chữ và màu nền theo ý bạn.
-                        {%- endif -%}
-                    </p>
-                    <ul class="tt-feature-meta">
-                        <li><strong class="tt-num">{{ novel.translated_chapters }}</strong> chương tiếng Việt</li>
-                        {% if novel.total_chapters %}<li><strong class="tt-num">{{ novel.total_chapters }}</strong> chương gốc</li>{% endif %}
-                        {% if novel.favorite_count %}<li><strong class="tt-num">{{ novel.favorite_count }}</strong> người lưu</li>{% endif %}
-                    </ul>
-                    <div class="tt-feature-actions">
-                        <a href="{{ chapter_url(novel, item.read_index) }}" class="btn btn-primary tt-feature-read" data-feature-read>
-                            <i data-lucide="book-open" class="w-4 h-4"></i> {{ 'Đọc ngay' if item.read_index == 1 else 'Đọc từ chương ' ~ item.read_index }}
-                        </a>
-                        <a href="{{ novel_url(novel) }}" class="btn tt-feature-more">Xem truyện</a>
-                    </div>
-                </div>
-            </article>
-            {% endfor %}
+    {# Trung tâm của trang: dán link video, ra tên truyện và chỗ đọc tiếp. #}
+    <section class="tt-home-hero" aria-labelledby="homeHeading">
+        <p class="tt-eyebrow tt-home-eyebrow"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i> Tìm truyện qua video review</p>
+        <h1 id="homeHeading" class="tt-home-title">Xem review hay mà <span class="tt-brand-text">chưa biết tên truyện?</span></h1>
+        <p class="tt-home-lead">Dán link video TikTok hoặc YouTube. Tìm&nbsp;Truyện chỉ ra tên truyện và chỗ đọc tiếp.</p>
+
+        <form action="/tim-qua-video" method="get" class="tt-paste" autocomplete="off" data-home-paste>
+            <label for="homeVideoInput" class="sr-only">Link video TikTok hoặc YouTube</label>
+            <div class="tt-paste-field">
+                <i data-lucide="link" class="tt-paste-icon" aria-hidden="true"></i>
+                <input id="homeVideoInput" name="url" type="text" inputmode="url" maxlength="2000" required
+                       placeholder="Dán link video vào đây..." aria-describedby="homePasteHint">
+            </div>
+            <button type="submit" class="btn btn-primary tt-paste-go"><i data-lucide="search" class="w-5 h-5"></i> Tìm truyện</button>
+        </form>
+        <p id="homePasteHint" class="tt-home-hint">
+            <button type="button" class="tt-paste-clip" data-paste-clipboard hidden><i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i> Dán từ bộ nhớ tạm</button>
+            <span>TikTok, YouTube, Shorts. Không cần đăng nhập.</span>
+        </p>
+
+        <ol class="tt-steps" aria-label="Cách dùng">
+            <li><span class="tt-step-n">1</span><span><b>Chia sẻ</b> video, chọn sao chép liên kết</span></li>
+            <li><span class="tt-step-n">2</span><span><b>Dán</b> vào ô ở trên</span></li>
+            <li><span class="tt-step-n">3</span><span>Nhận <b>tên truyện</b> và các trang đọc</span></li>
+        </ol>
+    </section>
+
+    {# Điền từ lịch sử đọc trên máy này: trang được cache cho mọi người nên không đưa vào HTML. #}
+    <section id="continueStrip" class="space-y-3" hidden aria-labelledby="continueHeading">
+        <div class="flex items-end justify-between gap-3">
+            <h2 id="continueHeading" class="tt-h2">Đọc tiếp</h2>
+            <a href="/tu-truyen" class="text-sm tt-link">Tủ truyện</a>
         </div>
+        <div id="continueList" class="tt-scroll-x gap-3"></div>
+    </section>
 
-        {% if featured | length > 1 %}
-        <div class="tt-feature-rail">
-            <p class="tt-feature-rail-title">Truyện nổi bật</p>
-            <div class="tt-feature-tabs" role="tablist" aria-label="Chọn truyện nổi bật">
-                {% for item in featured %}
-                {% set novel = item.novel %}
-                <button type="button" role="tab" class="tt-feature-tab{% if loop.first %} is-active{% endif %}" data-feature-tab="{{ loop.index0 }}"
-                        aria-controls="featureSlide{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-label="{{ novel.title_vi or novel.title }}">
-                    <span class="tt-cover tt-feature-tab-cover" aria-hidden="true">
-                        <img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" loading="lazy" referrerpolicy="no-referrer">
-                    </span>
-                    <span class="tt-feature-tab-text" aria-hidden="true">
-                        <span class="tt-feature-tab-name">{{ novel.title_vi or novel.title }}</span>
-                        <span class="tt-feature-tab-sub tt-num">{{ novel.translated_chapters }} chương tiếng Việt</span>
-                    </span>
-                    <span class="tt-feature-prog" aria-hidden="true"><span></span></span>
-                </button>
-                {% endfor %}
+    <section class="space-y-3" aria-labelledby="toolsHeading">
+        <h2 id="toolsHeading" class="tt-h2">Không có video? Tìm cách khác</h2>
+        <div class="tt-tools">
+            <form action="/tim-kiem" method="get" role="search" class="tt-card tt-tool" autocomplete="off">
+                <span class="tt-tool-icon"><i data-lucide="search" class="w-5 h-5"></i></span>
+                <div class="space-y-2 min-w-0 flex-1">
+                    <h3 class="font-bold">Biết tên truyện</h3>
+                    <p class="text-sm tt-muted">Gõ tên truyện hoặc tác giả, tên gốc cũng được.</p>
+                    <div class="tt-search relative">
+                        <label for="heroSearchInput" class="sr-only">Tên truyện hoặc tác giả</label>
+                        <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
+                        <input type="search" name="q" id="heroSearchInput" data-suggest="heroSearchResults" maxlength="100" placeholder="Ví dụ: Phàm Nhân Tu Tiên">
+                        <div id="heroSearchResults" class="tt-suggest" hidden></div>
+                    </div>
+                </div>
+            </form>
+            <a href="/tim-theo-y-tuong" class="tt-card tt-tool tt-hover">
+                <span class="tt-tool-icon"><i data-lucide="sparkles" class="w-5 h-5"></i></span>
+                <div class="space-y-1 min-w-0 flex-1">
+                    <h3 class="font-bold">Chỉ nhớ nội dung</h3>
+                    <p class="text-sm tt-muted">Kể lại nhân vật, bối cảnh, tình tiết còn nhớ. AI gợi ý truyện giống nhất.</p>
+                    <span class="tt-link text-sm font-semibold inline-flex items-center gap-1">Tìm theo ý tưởng <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></span>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    {{ ad_slot('inline') }}
+
+    <section class="space-y-4" aria-labelledby="aiHeading">
+        <div class="flex items-end justify-between gap-3">
+            <div>
+                <h2 id="aiHeading" class="tt-h2 flex items-center gap-2"><i data-lucide="bot" class="w-5 h-5 text-primary"></i> Truyện do AI tự viết</h2>
+                <p class="text-sm tt-muted mt-1">Viết riêng cho Tìm Truyện, đọc ngay tại đây, miễn phí.</p>
             </div>
-            <div class="tt-feature-arrows">
-                <button type="button" class="tt-icon-btn" data-feature-step="-1" aria-label="Truyện trước"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
-                <button type="button" class="tt-icon-btn" data-feature-step="1" aria-label="Truyện sau"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
-            </div>
+            {% if stories %}<a href="/truyen-ai" class="text-sm tt-link font-semibold whitespace-nowrap">Xem tất cả</a>{% endif %}
+        </div>
+        {% if stories %}
+        <div class="tt-poster-row" id="aiStories">
+            {% for novel in stories %}{% include "_story_poster.html" %}{% endfor %}
+        </div>
+        {% else %}
+        <div class="tt-card tt-empty">
+            <i data-lucide="pen-line" class="w-9 h-9 mx-auto tt-faint"></i>
+            <p class="font-semibold mt-3">Truyện đầu tiên đang được viết</p>
+            <p class="text-sm tt-muted">Truyện AI viết xong sẽ được đăng ở đây. Bạn quay lại sau nhé.</p>
         </div>
         {% endif %}
-    </section>
-    {% endif %}
-
-    {% if not (featured is defined and featured) %}
-    <section class="tt-hero tt-card px-5 py-7 sm:px-8 sm:py-10 lg:px-10 lg:py-12">
-        <div class="max-w-2xl space-y-4">
-            <p class="tt-eyebrow">Đọc miễn phí • Tải EPUB, TXT về máy</p>
-            <h1 class="tt-h1">Tìm truyện hay, <span class="tt-brand-text">đọc bản tiếng Việt</span></h1>
-            <p class="tt-muted text-sm sm:text-base">Tiên hiệp, huyền huyễn, đô thị, ngôn tình và nhiều thể loại khác. Chữ dễ đọc, chỉnh được cỡ chữ và màu nền, lưu tủ truyện để đọc tiếp trên máy khác.</p>
-            <form action="/tim-kiem" method="get" role="search" class="tt-search tt-search-lg max-w-xl" autocomplete="off">
-                <label for="heroSearchInput" class="sr-only">Tìm truyện</label>
-                <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
-                <input type="search" name="q" id="heroSearchInput" data-suggest="heroSearchResults" maxlength="100" placeholder="Gõ tên truyện, tên tác giả...">
-                <div id="heroSearchResults" class="tt-suggest" hidden></div>
-            </form>
-        </div>
-    </section>
-    {% else %}
-    <h1 class="sr-only">Tìm Truyện: tìm truyện hay, đọc bản tiếng Việt</h1>
-    <form action="/tim-kiem" method="get" role="search" class="tt-search tt-search-lg lg:hidden" autocomplete="off">
-        <label for="heroSearchInput" class="sr-only">Tìm truyện</label>
-        <i data-lucide="search" class="tt-search-icon" aria-hidden="true"></i>
-        <input type="search" name="q" id="heroSearchInput" data-suggest="heroSearchResults" maxlength="100" placeholder="Gõ tên truyện, tên tác giả...">
-        <div id="heroSearchResults" class="tt-suggest" hidden></div>
-    </form>
-    {% endif %}
-
-    <section class="tt-card p-4 sm:p-5" aria-labelledby="videoLookupHeading">
-        <form action="/tim-qua-video" method="get" class="tt-lk-home" autocomplete="off">
-            <div class="tt-lk-home-text space-y-0.5">
-                <h2 id="videoLookupHeading" class="font-bold flex items-center gap-2"><i data-lucide="clapperboard" class="w-5 h-5 text-primary"></i> Xem review truyện mà chưa biết tên?</h2>
-                <p class="text-sm tt-muted">Dán link TikTok hoặc YouTube, mình tìm tên truyện và chỗ đọc tiếp.</p>
-            </div>
-            <label for="homeVideoInput" class="sr-only">Link video TikTok hoặc YouTube</label>
-            <div class="flex gap-2 w-full lg:w-auto lg:flex-1">
-                <input id="homeVideoInput" name="url" type="text" inputmode="url" maxlength="2000" required
-                       placeholder="Dán link video..." class="input input-bordered input-sm sm:input-md w-full min-w-0">
-                <button type="submit" class="btn btn-primary btn-sm sm:btn-md">Tìm</button>
-            </div>
-        </form>
     </section>
 
     {% if genres is defined and genres %}
@@ -131,138 +100,34 @@
         </div>
     </nav>
     {% endif %}
-
-    {# Filled from the history kept on this device (and the synced account): the page itself is cached for everyone. #}
-    <section id="continueStrip" class="space-y-3" hidden aria-labelledby="continueHeading">
-        <div class="flex items-end justify-between gap-3">
-            <h2 id="continueHeading" class="tt-h2">Đọc tiếp</h2>
-            <a href="/tu-truyen" class="text-sm tt-link">Tủ truyện</a>
-        </div>
-        <div id="continueList" class="tt-scroll-x gap-3"></div>
-    </section>
-
-    <div class="tt-with-aside">
-    <section id="librarySection" class="space-y-4 scroll-mt-20 min-w-0" aria-labelledby="libraryHeading">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-                <h2 id="libraryHeading" class="tt-h2">Tất cả truyện</h2>
-                <p class="text-sm tt-muted mt-1">
-                    <strong class="tt-num">{{ novel_total | default(novels | length, true) }}</strong> bộ truyện{% if total_translated_all %} • <strong class="tt-num">{{ '{:,}'.format(total_translated_all).replace(',', '.') }}</strong> chương đọc được{% endif %}
-                </p>
-            </div>
-            <div class="flex items-center gap-2" role="group" aria-label="Lọc truyện trong trang này">
-                <button type="button" class="tt-chip" data-action="home-filter" data-filter="all" aria-pressed="true">Tất cả</button>
-                <button type="button" class="tt-chip" data-action="home-filter" data-filter="full" aria-pressed="false">Đủ chương</button>
-                <button type="button" class="tt-chip" data-action="home-filter" data-filter="partial" aria-pressed="false">Đang cập nhật</button>
-            </div>
-        </div>
-
-        <div id="novelsGrid" class="tt-grid-cards grid gap-3 sm:gap-4 sm:grid-cols-2">
-            {% for novel in novels %}
-            {% set title = novel.title_vi or novel.title %}
-            {% set total_ch = novel.total_chapters or 0 %}
-            {% set done = novel.translated_chapters or 0 %}
-            {% set pct = (done / total_ch * 100) if total_ch > 0 else 0 %}
-            <article class="tt-card tt-hover tt-lift flex flex-col" data-complete="{{ 'true' if total_ch and done >= total_ch else 'false' }}">
-                <a href="{{ novel_url(novel) }}" class="tt-novel flex-1">
-                    <span class="tt-cover">
-                        {# The source refuses hot-linked covers: app.js swaps a failed one for the generated cover. #}
-                        <img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" loading="lazy" referrerpolicy="no-referrer">
-                    </span>
-                    <span class="min-w-0 flex-1 flex flex-col gap-1.5">
-                        <span class="tt-novel-title line-clamp-2">{{ title }}</span>
-                        <span class="text-xs tt-muted truncate">{{ novel.author or 'Chưa rõ tác giả' }}</span>
-                        {# Only the Vietnamese synopsis: the source's Chinese one says nothing to a reader here. #}
-                        {% if novel.description_vi %}
-                        <span class="tt-desc text-xs tt-faint line-clamp-2">{{ novel.description_vi }}</span>
-                        {% endif %}
-                        {% if total_ch and done < total_ch %}
-                        <span class="mt-auto flex items-center gap-2 text-xs tt-faint">
-                            <span class="tt-bar flex-1"><span style="width: {{ pct|round(1) }}%"></span></span>
-                            <span class="tt-num whitespace-nowrap">{{ done }}/{{ total_ch }}</span>
-                        </span>
-                        {% else %}
-                        <span class="mt-auto text-xs tt-faint"><span class="tt-tag tt-tag-brand">Đủ {{ total_ch }} chương</span></span>
-                        {% endif %}
-                    </span>
-                </a>
-                <div class="tt-card-actions flex items-center gap-1 px-2 pb-2 -mt-1">
-                    {% if done %}
-                    <button type="button" class="btn btn-ghost btn-xs gap-1" data-novel-action="download" data-novel-id="{{ novel.id }}" data-title="{{ title }}" data-translated="{{ done }}" data-total="{{ total_ch }}" title="Tải về">
-                        <i data-lucide="download" class="w-3.5 h-3.5"></i><span class="tt-act-label">Tải về</span>
-                    </button>
-                    {% endif %}
-                    {% if total_ch and done < total_ch %}
-                    <button type="button" class="btn btn-ghost btn-xs gap-1" data-novel-action="vote" data-novel-id="{{ novel.id }}" title="Xin dịch tiếp truyện này">
-                        <i data-lucide="rocket" class="w-3.5 h-3.5"></i> Xin dịch <span class="tt-num" data-vote-count="{{ novel.id }}">{{ novel.request_count or 0 }}</span>
-                    </button>
-                    {% endif %}
-                    <button type="button" class="btn btn-ghost btn-xs gap-1 ml-auto" data-novel-action="favorite" data-novel-id="{{ novel.id }}"
-                            data-title="{{ title }}" data-cover="{{ novel.cover_url or '' }}" data-author="{{ novel.author or '' }}" data-total="{{ total_ch }}"
-                            data-on-label="Đã lưu" data-off-label="Lưu" aria-pressed="false">
-                        <span data-fav-icon><i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i></span><span data-fav-label>Lưu</span>
-                    </button>
-                </div>
-            </article>
-            {% else %}
-            <div class="tt-empty sm:col-span-2 lg:col-span-full">
-                <i data-lucide="library" class="w-10 h-10 mx-auto tt-faint"></i>
-                <p class="font-semibold mt-3">Thư viện chưa có truyện nào</p>
-                <p class="text-sm tt-muted">Bạn quay lại sau nhé.</p>
-            </div>
-            {% endfor %}
-        </div>
-
-        <div id="noNovelFound" class="tt-empty" hidden>
-            <p class="font-semibold">Trang này không có truyện nào khớp bộ lọc</p>
-            <button type="button" class="btn btn-sm btn-primary mt-3" data-action="home-filter" data-filter="all">Xem tất cả</button>
-        </div>
-
-        {% include "_pagination.html" with context %}
-        {% if total | default(0, true) > page_size | default(0, true) %}
-        <p class="text-center text-sm tt-muted">Muốn tìm trong cả thư viện? Vào <a href="/tim-kiem" class="tt-link font-semibold">trang tìm kiếm</a>.</p>
-        {% endif %}
-    </section>
-
-    {# Computers only: the right column. Genres sit in the band under the hero on every screen. #}
-    <aside class="tt-only-desktop" aria-label="Gợi ý">
-        <div class="tt-aside">
-            {% if requested %}
-            <section class="tt-card p-4 space-y-3" aria-labelledby="requestedHeading">
-                <div>
-                    <h2 id="requestedHeading" class="font-bold">Được xin dịch nhiều</h2>
-                    <p class="text-xs tt-faint mt-0.5">Truyện nhiều người xin sẽ được dịch trước.</p>
-                </div>
-                <ol class="space-y-1">
-                    {% for novel in requested[:6] %}
-                    <li>
-                        <a href="{{ novel_url(novel) }}" class="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-base-300/40">
-                            <span class="w-5 text-center text-xs font-extrabold tt-num {{ 'text-primary' if loop.index <= 3 else 'tt-faint' }}">{{ loop.index }}</span>
-                            <span class="min-w-0 flex-1 text-sm font-medium truncate">{{ novel.title_vi or novel.title }}</span>
-                            <span class="tt-tag tt-num" title="Lượt xin dịch">{{ novel.request_count }}</span>
-                        </a>
-                    </li>
-                    {% endfor %}
-                </ol>
-                <a href="/bang-xep-hang" class="text-sm tt-link font-semibold inline-flex items-center gap-1">Xem bảng xếp hạng <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></a>
-            </section>
-            {% endif %}
-            <section class="tt-card p-4 space-y-2 text-sm" aria-labelledby="appHeading">
-                <h2 id="appHeading" class="font-bold">Đọc thoải mái hơn</h2>
-                <p class="tt-muted">Chỉnh cỡ chữ, màu nền giấy cũ hay nền đen, và tải truyện về đọc khi không có mạng.</p>
-                <button type="button" class="btn btn-sm btn-outline border-base-300 gap-2 mt-1" data-action="donate"><span aria-hidden="true">🍵</span> Mời Tìm Truyện một ly trà</button>
-            </section>
-        </div>
-    </aside>
-    </div>
 </div>
+{% endblock %}
 
-{% include "_download_modal.html" %}
+{% block ad_bottom %}
+{% from "_ads.html" import ad_slot with context %}
+<div class="mx-auto w-full max-w-6xl xl:max-w-7xl px-4 xl:px-6 mt-10">{{ ad_slot('bottom') }}</div>
 {% endblock %}
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
-    // Up to six novels read most recently on this device: titles come from localStorage, so textContent only.
+    // Nút dán nhanh: chỉ hiện khi trình duyệt cho đọc bộ nhớ tạm (cần HTTPS và sự cho phép của người dùng).
+    (function pasteFromClipboard() {
+        const button = document.querySelector('[data-paste-clipboard]');
+        const input = document.getElementById('homeVideoInput');
+        if (!button || !input || !navigator.clipboard || !navigator.clipboard.readText) return;
+        button.hidden = false;
+        button.addEventListener('click', async () => {
+            try {
+                const text = (await navigator.clipboard.readText()).trim();
+                if (!text) return;
+                input.value = text.slice(0, 2000);
+                input.focus();
+                if (/tiktok\.com|youtu\.?be/i.test(text)) input.form.requestSubmit();
+            } catch (error) { input.focus(); }
+        });
+    })();
+
+    // Tối đa sáu truyện đọc gần nhất trên máy này: tiêu đề lấy từ localStorage nên chỉ dùng textContent.
     (function showContinueStrip() {
         const entries = Object.values(getReadingHistory())
             .filter(entry => entry && Number.isSafeInteger(Number(entry.novel_id)) && Number(entry.novel_id) > 0 && Number(entry.chapter_index) > 0)
@@ -286,21 +151,5 @@
         }));
         document.getElementById('continueStrip').hidden = false;
     })();
-
-    // In-page filter: only the cards on this page, the full library is on /tim-kiem.
-    ttActions['home-filter'] = (button) => {
-        const filter = button.dataset.filter;
-        document.querySelectorAll('[data-action="home-filter"][data-filter]').forEach(chip => {
-            if (chip.closest('[role="group"]')) chip.setAttribute('aria-pressed', String(chip.dataset.filter === filter));
-        });
-        let shown = 0;
-        document.querySelectorAll('#novelsGrid > article').forEach(card => {
-            const complete = card.dataset.complete === 'true';
-            const visible = filter === 'all' || (filter === 'full' ? complete : !complete);
-            card.hidden = !visible;
-            if (visible) shown++;
-        });
-        document.getElementById('noNovelFound').hidden = shown > 0;
-    };
 </script>
 {% endblock %}

@@ -1,0 +1,54 @@
+{# Quảng cáo (docs/ADS.md). Mặc định không in gì: chưa nhúng script của mạng quảng cáo nào.
+   Script nạp chỉ được in khi trang có ít nhất một vị trí. Chỉ hiện khi ADS_ENABLED=1, có ADSENSE_CLIENT và mã khối cho đúng vị trí, và người xem không phải quản trị.
+   Mỗi vị trí giữ sẵn chỗ (min-height trong site.css) nên quảng cáo nạp xong cũng không đẩy nội dung. #}
+{% macro ad_slot(name) %}
+{%- if ads is defined and ads.enabled and not is_admin and ads.slots.get(name) -%}
+{% set _ = ads.update({'used': true}) %}
+<aside class="tt-ad tt-ad-{{ name }}" aria-label="Quảng cáo" data-ad>
+    <span class="tt-ad-label">Quảng cáo</span>
+    <ins class="adsbygoogle" style="display:block" data-ad-client="{{ ads.client }}" data-ad-slot="{{ ads.slots[name] }}"
+         data-ad-format="auto" data-full-width-responsive="true"></ins>
+</aside>
+{%- endif -%}
+{% endmacro %}
+
+{# Nạp script một lần, sau khi trang đã tải xong, và chỉ khi một vị trí sắp lọt vào màn hình. Người bật
+   "Tiết kiệm dữ liệu" không bị tải quảng cáo. #}
+{% macro ad_loader() %}
+{%- if ads is defined and ads.enabled and ads.used and not is_admin -%}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    var slots = document.querySelectorAll('.tt-ad ins.adsbygoogle');
+    if (!slots.length) return;
+    var saver = navigator.connection && navigator.connection.saveData;
+    if (saver) { slots.forEach(function (ins) { ins.parentNode.hidden = true; }); return; }
+    var started = false;
+    function load() {
+        if (started) return;
+        started = true;
+        var script = document.createElement('script');
+        script.async = true;
+        script.crossOrigin = 'anonymous';
+        script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ ads.client }}';
+        document.head.appendChild(script);
+    }
+    function show(ins) {
+        if (ins.dataset.requested) return;
+        ins.dataset.requested = '1';
+        load();
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (error) { /* chặn quảng cáo: bỏ qua */ }
+    }
+    function watch() {
+        if (!('IntersectionObserver' in window)) { slots.forEach(show); return; }
+        var observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (entry.isIntersecting) { observer.unobserve(entry.target); show(entry.target); }
+            });
+        }, { rootMargin: '300px 0px' });
+        slots.forEach(function (ins) { observer.observe(ins); });
+    }
+    if (document.readyState === 'complete') watch(); else window.addEventListener('load', watch);
+})();
+</script>
+{%- endif -%}
+{% endmacro %}

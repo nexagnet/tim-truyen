@@ -163,7 +163,7 @@ async def sitemap_index(request: Request, db: AsyncSession = Depends(get_db)):
 async def sitemap_pages(request: Request):
     """Pages that exist whether or not anything is translated yet, so the index is never an empty shell."""
     base = site_base(request)
-    paths = ["/", "/the-loai", "/bang-xep-hang", "/tim-qua-video"] + [f"/the-loai/{slug}" for slug, *_ in catalog.GENRES] \
+    paths = ["/", "/tim-qua-video", "/tim-theo-y-tuong", "/truyen-ai", "/the-loai", "/bang-xep-hang"] + [f"/the-loai/{slug}" for slug, *_ in catalog.GENRES] \
         + [f"/{slug}" for slug in legal.ORDER]
     return xml_document("urlset", [(base + path, None) for path in paths], "url")
 
@@ -196,36 +196,48 @@ async def sitemap_novel_chapters(novel_id: int, request: Request, db: AsyncSessi
         "urlset", [(base + chapter_path(novel, row.chapter_index), row.translated_at) for row in rows], "url")
 
 
-@router.get("/", response_class=HTMLResponse)
-async def index_view(request: Request, page: int = Query(1, ge=1, le=1000),
-                     db: AsyncSession = Depends(get_db)):
-    # Totals come from the database, not from summing every row in Python: the
-    # library grows without bound and the page only ever shows one screenful.
-    totals = (await db.execute(select(
-        func.count(Novel.id), func.coalesce(func.sum(Novel.total_chapters), 0),
-        func.coalesce(func.sum(Novel.translated_chapters), 0)).where(rights.listed()))).one()
-    query = select(Novel).where(rights.listed()).order_by(Novel.request_count.desc(), Novel.updated_at.desc(), Novel.id)
-    novels, novel_total = await paginate(db, query, page)
-    featured = await featured_novels(db) if page == 1 else []
+HOME_STORIES = 8
 
+
+@router.get("/", response_class=HTMLResponse)
+async def index_view(request: Request, db: AsyncSession = Depends(get_db)):
+    """Trang chủ: ô dán link video là trung tâm, rồi tìm theo ý tưởng, rồi vài truyện AI viết mới nhất.
+
+    Chỉ truyện đọc được ngay tại đây mới lên trang chủ (``translated_chapters > 0``). Truyện chỉ có thông tin
+    mô tả vẫn tìm được ở /tim-kiem, thể loại và bảng xếp hạng, nhưng không phải là bộ mặt của trang.
+    """
+    stories = (await db.scalars(
+        select(Novel).where(rights.readable(), Novel.translated_chapters > 0)
+        .order_by(Novel.updated_at.desc(), Novel.id.desc()).limit(HOME_STORIES))).all()
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={
-            "novels": novels,
-            "novel_total": int(totals[0] or 0),
-            "page": page,
-            "total": novel_total,
-            "page_size": PAGE_SIZE,
-            "page_url": "/?page=__PAGE__",
-            "total_chapters_all": int(totals[1] or 0),
-            "total_translated_all": int(totals[2] or 0),
-            "auto_updater_stats": auto_updater.last_sync_stats,
-            "auto_updater_enabled": auto_updater.is_enabled,
-            "genres": catalog.GENRES,
-            "featured": featured,
-        }
+        context=library_context(stories=stories),
     )
+
+
+@router.get("/truyen-ai", response_class=HTMLResponse)
+async def ai_stories_view(request: Request, page: int = Query(1, ge=1, le=1000),
+                          db: AsyncSession = Depends(get_db)):
+    """Truyện do AI tự viết, đọc được ngay trên web: nổi bật ở trang đầu, rồi cả danh sách."""
+    query = (select(Novel).where(rights.readable(), Novel.translated_chapters > 0)
+             .order_by(Novel.updated_at.desc(), Novel.id.desc()))
+    novels, total = await paginate(db, query, page)
+    featured = await featured_novels(db) if page == 1 else []
+    return templates.TemplateResponse(
+        request=request, name="ai_stories.html",
+        context=library_context(novels=novels, total=total, page=page, page_size=PAGE_SIZE,
+                                page_url="/truyen-ai?page=__PAGE__", featured=featured))
+
+
+@router.api_route("/ads.txt", methods=["GET", "HEAD"], include_in_schema=False)
+async def ads_txt():
+    """Tệp ads.txt cho AdSense; chỉ có khi quảng cáo đang bật (docs/ADS.md)."""
+    if not (config.ADS_ENABLED and config.ADS_SLOTS):
+        raise HTTPException(status_code=404, detail="Không có.")
+    publisher = config.ADSENSE_CLIENT.removeprefix("ca-")
+    return Response(f"google.com, {publisher}, DIRECT, f08c47fec0942fa0\n", media_type="text/plain",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 FEATURED_LIMIT = 5

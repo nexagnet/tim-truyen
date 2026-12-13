@@ -132,7 +132,8 @@ async def check_info_page(client, novel):
     assert f"chuong-1" not in page.text
     reader = await client.get(f"/truyen/chi-thong-tin-{novel.id}/chuong-1")
     assert reader.status_code == 410 and "https://book.qidian.com/info/1" in reader.text
-    assert "Chỉ Thông Tin" in (await client.get("/")).text  # still listed, with an info badge
+    assert "Chỉ Thông Tin" in (await client.get("/tim-kiem", params={"q": "Chỉ Thông Tin"})).text  # still listed, with an info badge
+    assert "Chỉ Thông Tin" not in (await client.get("/")).text  # but never featured as something to read
     assert (await client.get(f"/sitemap/novel/{novel.id}.xml")).status_code == 410
 
 

@@ -23,6 +23,8 @@ def display_context(request):
             "csp_nonce": getattr(request.state, "csp_nonce", ""),
             "deepseek_model": config.DEEPSEEK_MODEL,
             "audio_base_url": config.AUDIO_BASE_URL,
+            "ads": {"enabled": config.ADS_ENABLED and bool(config.ADS_SLOTS), "client": config.ADSENSE_CLIENT,
+                    "slots": config.ADS_SLOTS},
             "cf_analytics_token": config.CF_ANALYTICS_TOKEN if re.fullmatch(r"[0-9a-f]{20,64}", config.CF_ANALYTICS_TOKEN) else ""}
 
 

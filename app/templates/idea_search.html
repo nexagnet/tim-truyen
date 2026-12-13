@@ -2,21 +2,25 @@
 {% block title %}Tìm theo nội dung - Tìm Truyện{% endblock %}
 
 {% block content %}
+{% from "_ads.html" import ad_slot with context %}
 <div class="space-y-6">
-    <header class="space-y-3">
-        <h1 class="tt-h1 flex items-center gap-2.5"><i data-lucide="sparkles" class="w-7 h-7 text-primary"></i> Tìm theo nội dung</h1>
-        <p class="text-sm tt-muted">Quên tên truyện? Kể lại những gì bạn còn nhớ: nhân vật, bối cảnh, tình tiết.</p>
+    <header class="tt-lk-head space-y-3">
+        <p class="tt-eyebrow tt-home-eyebrow"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tìm theo ý tưởng</p>
+        <h1 class="tt-home-title">Quên tên truyện? <span class="tt-brand-text">Kể lại nội dung.</span></h1>
+        <p class="tt-home-lead">Viết những gì bạn còn nhớ: nhân vật, bối cảnh, tình tiết. AI gợi ý truyện giống nhất.</p>
     </header>
 
-    <form action="/tim-theo-y-tuong" method="get" class="space-y-3 max-w-2xl" role="search">
-        <textarea name="q" rows="3" maxlength="300" autofocus required
+    <form action="/tim-theo-y-tuong" method="get" class="tt-idea tt-card" role="search">
+        <label for="ideaInput" class="sr-only">Nội dung truyện bạn còn nhớ</label>
+        <textarea id="ideaInput" name="q" rows="3" maxlength="300" autofocus required
                   placeholder="Ví dụ: main bị đuổi khỏi tông môn, sau đó nhặt được một con linh thú biết nói..."
                   class="textarea textarea-bordered w-full text-base">{{ term }}</textarea>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
             <button type="submit" class="btn btn-primary gap-2 px-6">
-                <i data-lucide="sparkles" class="w-4 h-4"></i> Tìm
+                <i data-lucide="sparkles" class="w-4 h-4"></i> Tìm truyện
             </button>
-            <a href="/tim-kiem" class="text-sm tt-link">Tìm theo tên</a>
+            <a href="/tim-qua-video" class="text-sm tt-link">Có link video?</a>
+            <a href="/tim-kiem" class="text-sm tt-link">Gõ tên truyện</a>
         </div>
         <p class="text-xs tt-faint">Đoạn bạn kể sẽ được gửi cho một công cụ AI để tìm truyện giống nhất, nên đừng ghi thông tin cá nhân nhé.</p>
     </form>
@@ -40,4 +44,9 @@
         {% endif %}
     {% endif %}
 </div>
+{% endblock %}
+
+{% block ad_bottom %}
+{% from "_ads.html" import ad_slot with context %}
+<div class="mx-auto w-full max-w-6xl xl:max-w-7xl px-4 xl:px-6 mt-10">{{ ad_slot('bottom') }}</div>
 {% endblock %}

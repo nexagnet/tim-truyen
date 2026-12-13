@@ -28,18 +28,19 @@ async def _novel(db, **fields):
 
 async def test_home_cards_hide_the_chinese_synopsis(client, db):
     # Cards showed the source's Chinese synopsis when no Vietnamese one existed.
-    await _novel(db)
-    await _novel(db, title="太古神尊", title_vi="Thái Cổ Thần Tôn", description_vi="Thái tử Diệp Phong trọng sinh.",
-                 source_url="https://www.piaotia.com/html/9/2/index.html")
-    page = (await client.get("/")).text
-    assert "天狗起于垒土" not in page
-    assert "Thái tử Diệp Phong trọng sinh." in page
+    await _novel(db, translated_chapters=1)
+    ready = await _novel(db, title="太古神尊", title_vi="Thái Cổ Thần Tôn", description_vi="Thái tử Diệp Phong trọng sinh.",
+                         translated_chapters=1, source_url="https://www.piaotia.com/html/9/2/index.html")
+    await _chapter(db, ready, 1, True)
+    for path in ("/", "/truyen-ai", "/tim-kiem?q=Th%C3%A1i"):
+        assert "天狗起于垒土" not in (await client.get(path)).text
+    assert "Thái tử Diệp Phong trọng sinh." in (await client.get("/truyen-ai")).text
 
 
 async def test_source_covers_fall_back_to_the_default_cover(client, db):
     # The source blocks hot-linked covers, so every card showed a broken image.
-    novel = await _novel(db)
-    bare = await _novel(db, cover_url=None, source_url="https://www.piaotia.com/html/9/3/index.html")
+    novel = await _novel(db, translated_chapters=1)
+    bare = await _novel(db, cover_url=None, translated_chapters=1, source_url="https://www.piaotia.com/html/9/3/index.html")
     page = BeautifulSoup((await client.get("/")).text, "html.parser")
     source = page.select_one(f'img[data-fallback="/covers/default/{novel.id}.svg"]')
     assert source is not None and source["src"].startswith("https://www.piaotia.com/")
@@ -156,7 +157,7 @@ async def test_home_hero_features_readable_stories(client, db):
     await _chapter(db, ready, 1, False)
     await _chapter(db, ready, 3, True)
     await _novel(db, title="只有中文", source_url="https://www.piaotia.com/html/9/3/index.html")
-    soup = BeautifulSoup((await client.get("/")).text, "html.parser")
+    soup = BeautifulSoup((await client.get("/truyen-ai")).text, "html.parser")
     slides = soup.select("[data-feature-slide]")
     assert len(slides) == 1
     slide = slides[0]
@@ -172,12 +173,14 @@ async def test_home_hero_features_readable_stories(client, db):
 async def test_home_hero_hides_removed_and_chinese_only_stories(client, db):
     await _novel(db, title="已下架", title_vi="Đã gỡ", translated_chapters=5, visibility="hidden",
                  source_url="https://www.piaotia.com/html/9/4/index.html")
-    page = (await client.get("/")).text
+    page = (await client.get("/truyen-ai")).text
     soup = BeautifulSoup(page, "html.parser")
     assert soup.select("[data-feature-slide]") == []
-    assert "Đã gỡ" not in page
-    # With nothing to feature, the plain search hero still shows.
-    assert soup.select_one("#heroSearchInput") is not None
+    assert "Đã gỡ" not in page and "Đã gỡ" not in (await client.get("/")).text
+    # With nothing to show, the home page still leads with the video box and says no AI story is out yet.
+    home = BeautifulSoup((await client.get("/")).text, "html.parser")
+    assert home.select_one("#homeVideoInput") is not None and home.select_one("#aiStories") is None
+    assert "Truyện đầu tiên đang được viết" in home.get_text()
 
 
 async def test_home_hero_carousel_script_avoids_inner_html():

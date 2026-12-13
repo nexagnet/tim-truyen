@@ -1,0 +1,11 @@
+{# Thẻ bìa dọc cho truyện AI viết (trang chủ). Cần `novel`. Bìa lỗi thì app.js đổi sang bìa vẽ sẵn. #}
+{% set title = novel.title_vi or novel.title %}
+<a href="{{ novel_url(novel) }}" class="tt-poster-card" data-story>
+    <span class="tt-cover">
+        <img src="{{ novel.cover_url or '/covers/default/' ~ novel.id ~ '.svg' }}"{% if novel.cover_url %} data-fallback="/covers/default/{{ novel.id }}.svg"{% endif %} alt="" loading="lazy" referrerpolicy="no-referrer">
+    </span>
+    <span class="tt-poster-title line-clamp-2">{{ title }}</span>
+    <span class="tt-poster-meta">
+        {% if novel.category %}{{ novel.category | genre }} · {% endif %}<span class="tt-num">{{ (novel.translated_chapters or 0) | grouped }}</span> chương
+    </span>
+</a>
