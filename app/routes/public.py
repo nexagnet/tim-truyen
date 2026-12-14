@@ -136,7 +136,11 @@ for _slug in legal.PAGES:
 
 @router.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots_txt(request: Request):
+    # AI training crawlers are refused outright (config.BLOCKED_BOTS, app/delivery.py);
+    # this tells the polite ones to stop asking.
+    blocked = [line for bot in config.BLOCKED_BOTS for line in (f"User-agent: {bot}", "Disallow: /", "")]
     body = "\n".join([
+        *blocked,
         "User-agent: *",
         "Disallow: /admin",
         "Disallow: /api/",

@@ -59,3 +59,40 @@ class CachedStaticFiles(StaticFiles):
             seconds = config.STATIC_CACHE_SECONDS
             response.headers["Cache-Control"] = f"public, max-age={seconds}, stale-while-revalidate={seconds * 7}"
         return response
+
+
+BOT_REFUSAL = b"Crawling this site is not allowed. See /robots.txt.\n"
+
+
+class BlockedBotMiddleware:
+    """Refuse the crawlers in config.BLOCKED_BOTS before any work is done for them.
+
+    Runs outside every other middleware, so a refused request costs no database lookup,
+    no session check and about 50 bytes of bandwidth. /robots.txt stays open so the
+    crawler can read that it is not welcome and stop asking.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") != "/robots.txt" and is_blocked_bot(scope):
+            await send({"type": "http.response.start", "status": 403, "headers": [
+                (b"content-type", b"text/plain; charset=utf-8"),
+                (b"content-length", str(len(BOT_REFUSAL)).encode()),
+                (b"cache-control", b"no-store"),
+                (b"x-robots-tag", b"noindex, nofollow"),
+            ]})
+            await send({"type": "http.response.body", "body": BOT_REFUSAL})
+            return
+        await self.app(scope, receive, send)
+
+
+def is_blocked_bot(scope) -> bool:
+    if not config.BLOCKED_BOTS:
+        return False
+    for name, value in scope.get("headers", []):
+        if name == b"user-agent":
+            agent = value.decode("latin-1").lower()
+            return any(bot.lower() in agent for bot in config.BLOCKED_BOTS)
+    return False

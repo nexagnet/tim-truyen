@@ -112,3 +112,11 @@ Không việc nào tốn tiền. Theo thứ tự:
 7. **Tùy chọn, giữ Render thức:** bỏ chú thích `triggers` trong `edge/wrangler.jsonc` và đặt `KEEP_WARM_URL` = địa chỉ `https://<tên-dịch-vụ>.onrender.com/health/live`. Tốn khoảng 560 trong 750 giờ Render mỗi tháng.
 
 Sau mỗi mẻ dịch: chạy lại lệnh xuất và `wrangler deploy` ở bước 5.
+
+## Máy thu thập dữ liệu AI (14/12/2026)
+
+Băng thông Render thật từ 13/12 là khoảng 110 MB mỗi giờ, phần lớn không phải người đọc. Nhật ký ngày 14/12 cho thấy hai máy thu thập đọc lần lượt từng chương: một địa chỉ nằm trong dải mà OpenAI công bố cho GPTBot (khoảng 2 trang mỗi giây), và nhiều địa chỉ IPv6 của Meta. Ở mức đó 5 GB hết trong khoảng hai ngày.
+
+`BLOCKED_BOTS` (mặc định là danh sách máy thu thập dữ liệu huấn luyện AI) làm hai việc: `robots.txt` bảo chúng dừng, và web trả về một dòng 403 dài ~50 byte trước mọi việc khác, kể cả khi chúng không đọc `robots.txt`. Googlebot, Bingbot và `facebookexternalhit` (ảnh xem trước khi chia sẻ link) vẫn vào được. Muốn mở lại cho tất cả: đặt `BLOCKED_BOTS=` (rỗng).
+
+Nếu đã bật Cloudflare proxy, bật thêm Security → Bots → **Block AI bots** (miễn phí) để chúng bị chặn ngay ở Cloudflare, không tới Render.

@@ -239,6 +239,7 @@ async def export_site(out: Path, max_files: int = DEFAULT_MAX_FILES, site_url: s
     reuse = previous.get("pages", {}) if previous.get("build") == build else {}
     prepare(out, keep=bool(previous))
     report = Report()
+    previous_limiter = getattr(app.state, "rate_limiter", None)
     app.state.rate_limiter = OpenLimiter()
 
     async def no_count(*args, **kwargs):  # rendering must not count as a reader's view
@@ -283,6 +284,8 @@ async def export_site(out: Path, max_files: int = DEFAULT_MAX_FILES, site_url: s
         (out / MANIFEST).write_text(json.dumps({"build": build, "pages": pages}, ensure_ascii=False), encoding="utf-8")
     finally:
         public.count_interaction, public.record_view = original_count, original_view
+        if previous_limiter is not None:  # the app may keep serving after an in-process export
+            app.state.rate_limiter = previous_limiter
         config.SITE_URL = previous_site_url
     return report
 
