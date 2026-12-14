@@ -13,7 +13,7 @@ from sqlalchemy import text
 from app import auth as auth_module
 from app import config, rights
 from app.body_limit import BodyLimitMiddleware
-from app.delivery import AnonymousGZipMiddleware, CachedStaticFiles
+from app.delivery import AnonymousGZipMiddleware, BlockedBotMiddleware, CachedStaticFiles
 from app.auth import (COOKIE_NAME, USER_COOKIE_NAME, RateLimiter, check_origin, client_ip, get_session,
                       get_user_session, keyed_hash)
 from app.database import AsyncSessionLocal, engine, init_db
@@ -190,6 +190,8 @@ async def friendly_http_error(request: Request, error: StarletteHTTPException):
 
 # Added last, so it wraps everything above and compresses the final response.
 app.add_middleware(AnonymousGZipMiddleware)
+# Outermost: AI crawlers are turned away before any other work (docs/CHIU_TAI.md).
+app.add_middleware(BlockedBotMiddleware)
 
 
 @app.exception_handler(ValueError)

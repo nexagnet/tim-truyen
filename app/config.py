@@ -126,6 +126,17 @@ STATIC_CACHE_SECONDS = integer("STATIC_CACHE_SECONDS", 86400, 0, 31_536_000)
 # Count readers in memory and write them every N seconds (and at shutdown) instead of on
 # every page. 0 writes on every page as before.
 VIEW_FLUSH_SECONDS = integer("VIEW_FLUSH_SECONDS", 0, 0, 86400)
+# Crawlers that collect pages to train AI models. They walk every chapter page, one or
+# two a second, and alone used most of Render's free 5 GB a month in December 2026.
+# They are told no in robots.txt and refused with a tiny 403 (in case they ignore it).
+# Search engines (Googlebot, Bingbot) and link previews (facebookexternalhit) stay.
+# Set BLOCKED_BOTS to an empty string to let everything in.
+BLOCKED_BOTS = tuple(name.strip() for name in os.getenv(
+    "BLOCKED_BOTS",
+    "GPTBot,meta-externalagent,meta-externalfetcher,ClaudeBot,anthropic-ai,CCBot,Bytespider,"
+    "Amazonbot,PerplexityBot,Applebot-Extended,Diffbot,ImagesiftBot,Timpibot,omgili,"
+    "cohere-ai,AI2Bot,PetalBot,DataForSeoBot",
+).split(",") if name.strip())
 # Optional monitoring. Both are off unless set.
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 SENTRY_TRACES_RATE = float(os.getenv("SENTRY_TRACES_RATE", "0") or 0)

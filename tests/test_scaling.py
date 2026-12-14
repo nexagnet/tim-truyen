@@ -282,3 +282,46 @@ def test_broken_manifest_means_a_full_render(tmp_path):
 
 def test_exported_static_files_match_what_the_app_serves():
     assert export.STATIC_SOURCE.is_dir() and (export.STATIC_SOURCE / "js" / "view-beacon.js").is_file()
+
+
+# --- AI crawlers ---------------------------------------------------------------------
+
+GPTBOT = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.3; +https://openai.com/gptbot)"
+META = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("agent", [GPTBOT, META, "ClaudeBot/1.0", "CCBot/2.0 (https://commoncrawl.org/faq/)"])
+async def test_ai_crawlers_get_a_tiny_refusal(client, sample_novel, agent):
+    response = await client.get(chapter_path(sample_novel, 1), headers={"User-Agent": agent})
+    assert response.status_code == 403
+    assert len(response.content) < 100
+    assert "Nội dung" not in response.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("agent", [
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
+])
+async def test_search_engines_previews_and_readers_still_get_pages(client, sample_novel, agent):
+    response = await client.get(chapter_path(sample_novel, 1), headers={"User-Agent": agent})
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_blocked_crawlers_can_read_robots_txt_and_are_told_no(client):
+    response = await client.get("/robots.txt", headers={"User-Agent": GPTBOT})
+    assert response.status_code == 200
+    assert "User-agent: GPTBot\nDisallow: /" in response.text
+    assert "User-agent: *" in response.text and "Sitemap:" in response.text
+
+
+@pytest.mark.asyncio
+async def test_bot_blocking_can_be_switched_off(client, sample_novel, monkeypatch):
+    monkeypatch.setattr(config, "BLOCKED_BOTS", ())
+    response = await client.get(chapter_path(sample_novel, 1), headers={"User-Agent": GPTBOT})
+    assert response.status_code == 200
+    assert "GPTBot" not in (await client.get("/robots.txt")).text
