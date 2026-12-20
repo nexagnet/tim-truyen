@@ -21,14 +21,14 @@ import time
 
 
 async def run(arguments) -> int:
-    from sqlalchemy import select
+    from sqlalchemy import func, select
     from app.crawler.auto_updater import auto_updater, priority_order
     from app.database import AsyncSessionLocal, engine, init_db
     from app.models import Novel
     await init_db()
     async with AsyncSessionLocal() as db:
         # Works taken down for copyright, or kept as info pages only, are not crawled (app/rights.py).
-        query = priority_order(select(Novel.id, Novel.title_vi, Novel.title).where(Novel.visibility == "public"))
+        query = priority_order(select(Novel.id, Novel.title_vi, Novel.title).where(Novel.visibility == "public", func.coalesce(Novel.source_name, "") != "nie"))
         if not arguments.include_finished:
             query = query.where((Novel.source_status.is_(None)) | (Novel.source_status != "completed"))
         rows = (await db.execute(query.limit(arguments.novels))).all()

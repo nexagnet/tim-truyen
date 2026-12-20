@@ -1,7 +1,7 @@
 """Durable batch selection: chapter limits are real; round-robin interleaves IDs."""
 from itertools import zip_longest
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 
 from app import config
 from app.database import AsyncSessionLocal
@@ -26,7 +26,7 @@ class BatchTranslationManager:
             if current is not None:
                 return {"status": "already_running", "job_id": current.id}
             # Works taken down for copyright are never queued (app/rights.py).
-            query = select(Novel).where(Novel.visibility == "public")
+            query = select(Novel).where(Novel.visibility == "public", func.coalesce(Novel.source_name, "") != "nie")
             if novel_ids is not None:
                 query = query.where(Novel.id.in_(novel_ids))
             query = (query.order_by(desc(Novel.request_count), desc(Novel.favorite_count), Novel.id)

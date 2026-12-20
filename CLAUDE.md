@@ -49,6 +49,7 @@ docker compose logs -f worker
 | `app/translator/jobs.py` | Hàng đợi SQL bền vững, lease singleton, hạn mức token ngày |
 | `app/translator/dispatcher.py` | Thực thi từng cửa sổ công việc dưới lease |
 | `app/translator/deepseek.py` | Client DeepSeek, chia chunk, kiểm chất lượng output |
+| `app/ai_stories.py`, `scripts/import_ai_story.py` | Nạp truyện do NIE viết (`nie-web-export/1`): chương `needs_review` không đăng, nạp lại thì cập nhật; crawler và dịch bỏ qua `source_name = "nie"`; xem `docs/TRUYEN-AI.md` |
 | `app/proposals.py` | Đề xuất truyện từ radar (hàng chờ duyệt, không dịch) + dòng danh mục xuất cho radar; xem `docs/RADAR.md` |
 | `app/lookup/`, `app/routes/lookup.py` | Tìm truyện qua video review: bảng `lookup_*`, chuẩn hóa link YouTube/TikTok, API tra cứu cho độc giả, bộ nạp kết quả radar, cầu nối PC (`python -m app.lookup.bridge`); xem `docs/TIM-TRUYEN-QUA-VIDEO.md` |
 | `app/rights.py` | Bản quyền: tình trạng + chế độ hiển thị mỗi truyện, nút gỡ một chạm, khôi phục, hết hạn, khiếu nại; xem `docs/RIGHTS.md` |
