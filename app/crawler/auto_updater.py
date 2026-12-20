@@ -151,6 +151,9 @@ class AutoUpdater:
         if (novel.visibility or "public") != "public":
             return {"status": "skipped", "new_chapters": 0, "total_chapters": novel.total_chapters or 0,
                     "message": "Truyện đã bị gỡ hoặc chỉ hiện thông tin vì bản quyền; không đồng bộ nguồn."}
+        if (novel.source_name or "") == "nie":
+            return {"status": "skipped", "new_chapters": 0, "total_chapters": novel.total_chapters or 0,
+                    "message": "Truyện do AI viết, không có nguồn để đồng bộ."}
         crawler = get_crawler(novel.source_url)
         catalog = await crawler.get_chapter_list(novel.source_url)
         await lease.refresh()
@@ -205,7 +208,7 @@ class AutoUpdater:
         self.last_sync_time = utcnow()
         async with AsyncSessionLocal() as db:
             # Works taken down for copyright, or kept as info pages only, are not crawled (app/rights.py).
-            ids = list((await db.execute(priority_order(select(Novel.id).where(Novel.visibility == "public"))
+            ids = list((await db.execute(priority_order(select(Novel.id).where(Novel.visibility == "public", func.coalesce(Novel.source_name, "") != "nie"))
                                          .limit(limit))).scalars())
         results = [await self.sync_single_novel(novel_id) for novel_id in ids]
         self.last_sync_stats = {

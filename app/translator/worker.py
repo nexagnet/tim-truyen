@@ -40,6 +40,8 @@ class TranslationManager:
             if (novel.visibility or "public") != "public":
                 # Taken down for copyright (app/rights.py): never spend money translating it.
                 raise ValueError("Truyện đã bị gỡ hoặc chỉ hiện thông tin vì bản quyền; không dịch.")
+            if (novel.source_name or "") == "nie":
+                raise ValueError("Truyện do AI viết, không có bản gốc để dịch.")
             active = await db.scalar(select(TranslationTask.job_id).where(
                 TranslationTask.novel_id == novel_id, TranslationTask.active_key.is_not(None)).limit(1))
             if active is not None:

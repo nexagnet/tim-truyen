@@ -78,6 +78,16 @@ class ProposalImportRequest(InputModel):
     rows: list[Any] = Field(max_length=100)
 
 
+class AiStoryImportRequest(BaseModel):
+    """The `nie-web-export/1` file as NIE writes it. Fields NIE adds later must not break an import, so extras are allowed;
+    the content is checked chapter by chapter in app/ai_stories.py."""
+    model_config = ConfigDict(extra="allow")
+    format: str = Field(max_length=40)
+    ai_generated: bool
+    novel: dict[str, Any]
+    chapters: list[Any] = Field(max_length=300)
+
+
 class ProposalReviewRequest(InputModel):
     note: str | None = Field(default=None, max_length=255)
 

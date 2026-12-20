@@ -15,11 +15,11 @@ from app.auth import require_admin, keyed_hash, utcnow
 from app.database import get_db, AsyncSessionLocal, dialect_insert
 from app.models import Novel, Chapter, Glossary, SystemSetting, Comment, CommentReport, Interaction, NovelRights, RightsClaim, TakedownBatch
 from app import catalog, edge_purge
-from app import links, proposals, rights, translation_settings
+from app import ai_stories, links, proposals, rights, translation_settings
 from app.lookup import admin_ops as lookup_admin
 from app.schemas import (RightsUpdate, VisibilityUpdate, RightsBulkStatus, TakedownRequest, TakedownConfirm,
                          RightsPolicyUpdate, RightsClaimResolve)
-from app.schemas import LookupDecision, LookupLinkStatus, LookupSiteUpdate
+from app.schemas import AiStoryImportRequest, LookupDecision, LookupLinkStatus, LookupSiteUpdate
 from app.schemas import (ChapterKindRequest, ProposalImportRequest, ProposalReviewRequest, CrawlRequest, TranslateRequest, BatchTranslateRequest, SyncConfigRequest, TranslationLimitsRequest, GlossaryCreate, DiscoverHotRequest, CommentCreate)
 from app.crawler import get_crawler
 from app.crawler.auto_updater import auto_updater
@@ -596,6 +596,19 @@ async def import_proposal_catalog_endpoint(proposal_id: int, db: AsyncSession = 
     item.reviewed_at = utcnow()
     await db.commit()
     return {**result, "proposal": proposals.proposal_dict(item)}
+
+
+# --- Stories written by the NIE engine ----------------------------------------
+# The owner exports a story from NIE and loads the file here. Chapters NIE marks needs_review stay unpublished.
+
+@router.post("/api/admin/ai-stories/import")
+async def import_ai_story_endpoint(payload: AiStoryImportRequest, db: AsyncSession = Depends(get_db)):
+    try:
+        result = await ai_stories.import_story(db, payload.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    result["cache_purged"] = await edge_purge.purge_everything() if result["added"] or result["updated"] else None
+    return result
 
 
 # --- Find a novel from a review video ----------------------------------------
